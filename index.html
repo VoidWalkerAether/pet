@@ -79,6 +79,8 @@
     <button class="btn" id="btnAdopt" style="font-size:12px;padding:8px 10px;">🐶 领养</button>
     <button class="btn" id="btnPhoto" style="font-size:12px;padding:8px 10px;">📷 拍照</button>
     <button class="btn" id="btnDiary" style="font-size:12px;padding:8px 10px;">📖 日记</button>
+    <button class="btn" id="btnExport" style="font-size:12px;padding:8px 10px;">💾 备份</button>
+    <button class="btn" id="btnImport" style="font-size:12px;padding:8px 10px;">📂 恢复</button>
   </div>
   <div id="foodPanel" style="display:none;margin:8px 0;">
     <div style="color:#f5c542;font-size:12px;margin-bottom:6px;">选择食物：</div>
@@ -2480,6 +2482,67 @@ function drawSecondPet() {
     drawDog(180, GROUND_Y - 10, 0.8);
   }
 }
+
+// ==================== 数据导出/导入 ====================
+function exportData() {
+  try {
+    const data = JSON.stringify(state, null, 2);
+    const blob = new Blob([data], { type: 'application/json' });
+    const link = document.createElement('a');
+    link.download = state.name + '_backup_' + new Date().toLocaleDateString() + '.json';
+    link.href = URL.createObjectURL(blob);
+    link.click();
+    URL.revokeObjectURL(link.href);
+    setSpeech('数据已导出！');
+    voice.speak('数据已导出');
+  } catch(e) {
+    setSpeech('导出失败：' + e.message);
+  }
+}
+
+function importData(file) {
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    try {
+      const data = JSON.parse(e.target.result);
+      if (data.name && data.hunger !== undefined) {
+        // Merge with defaults
+        state.name = data.name;
+        state.hunger = data.hunger;
+        state.happiness = data.happiness;
+        state.energy = data.energy;
+        state.birthTime = data.birthTime;
+        state.coins = data.coins || 0;
+        state.stats = data.stats || state.stats;
+        state.unlocked = data.unlocked || state.unlocked;
+        state.garden = data.garden || state.garden;
+        state.diary = data.diary || state.diary;
+        state.secondPet = data.secondPet || state.secondPet;
+        state.weather = data.weather || state.weather;
+        saveState();
+        updateUI();
+        setSpeech('数据已导入！欢迎回来，' + state.name + '！');
+        voice.speak('数据已导入，欢迎回来');
+        playHappy();
+      } else {
+        setSpeech('导入失败：无效的数据文件');
+      }
+    } catch(e) {
+      setSpeech('导入失败：' + e.message);
+    }
+  };
+  reader.readAsText(file);
+}
+
+function triggerImport() {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = '.json';
+  input.addEventListener('change', (e) => {
+    if (e.target.files.length > 0) importData(e.target.files[0]);
+  });
+  input.click();
+}
       if (isSleeping) drawDrool(catPosition === 'inside');
       if (isSleeping && !wakeAnim.active) {
         ctx.fillStyle = '#ffe66d';
@@ -2833,6 +2896,8 @@ document.getElementById('btnAdopt').addEventListener('click', () => {
     }
   }
 });
+document.getElementById('btnExport').addEventListener('click', () => { audioEnabled = true; exportData(); });
+document.getElementById('btnImport').addEventListener('click', () => { audioEnabled = true; triggerImport(); });
 document.getElementById('shopGrid').addEventListener('click', handleShopClick);
 document.getElementById('catName').addEventListener('click', () => { audioEnabled = true; renameCat(); });
 document.getElementById('nameInput').addEventListener('keydown', e => { if (e.key === 'Enter') confirmRename(); });
