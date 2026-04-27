@@ -190,6 +190,153 @@ const styleSheet = document.createElement('style');
 styleSheet.textContent = `@keyframes slideIn { from { transform: translateX(-50%) translateY(-20px); opacity: 0; } to { transform: translateX(-50%) translateY(0); opacity: 1; } }`;
 document.head.appendChild(styleSheet);
 
+// ==================== 天气系统 ====================
+const WEATHER_TYPES = {
+  sunny:   { name: '晴天',   emoji: '☀️', happyMod: 5,  particleColor: '#ffe66d', particleCount: 0 },
+  rainy:   { name: '雨天',   emoji: '🌧️', happyMod: -3, particleColor: '#4fc3f7', particleCount: 80 },
+  snowy:   { name: '雪天',   emoji: '❄️', happyMod: 8,  particleColor: '#fff',      particleCount: 60 },
+  cloudy:  { name: '多云',   emoji: '☁️', happyMod: 0,  particleColor: '#ccc',      particleCount: 30 },
+  windy:   { name: '大风',   emoji: '💨', happyMod: -5, particleColor: 'transparent', particleCount: 25 },
+};
+let currentWeather = 'sunny';
+let weatherParticles = [];
+
+function initWeather() {
+  if (!state.weather) {
+    const types = Object.keys(WEATHER_TYPES);
+    state.weather = types[Math.floor(Math.random() * types.length)];
+    state.weatherTimer = 60 + Math.floor(Math.random() * 120); // seconds
+  }
+  currentWeather = state.weather;
+  createWeatherParticles();
+}
+
+function updateWeather() {
+  if (!state.weatherTimer) state.weatherTimer = 60 + Math.floor(Math.random() * 120);
+  state.weatherTimer--;
+  if (state.weatherTimer <= 0) {
+    const types = Object.keys(WEATHER_TYPES);
+    state.weather = types[Math.floor(Math.random() * types.length)];
+    state.weatherTimer = 60 + Math.floor(Math.random() * 120);
+    currentWeather = state.weather;
+    createWeatherParticles();
+    const w = WEATHER_TYPES[currentWeather];
+    setSpeech('天气变成了' + w.emoji + ' ' + w.name);
+    voice.speak('天气变成了' + w.name);
+  }
+  saveState();
+}
+
+function createWeatherParticles() {
+  weatherParticles = [];
+  const w = WEATHER_TYPES[currentWeather];
+  for (let i = 0; i < w.particleCount; i++) {
+    weatherParticles.push({
+      x: Math.random() * W,
+      y: Math.random() * H * 0.8,
+      speed: 1 + Math.random() * 3,
+      size: 1 + Math.random() * 3,
+      drift: (Math.random() - 0.5) * 2,
+    });
+  }
+}
+
+function drawWeatherParticles() {
+  const w = WEATHER_TYPES[currentWeather];
+  if (currentWeather === 'sunny') {
+    // 晴天：阳光光晕效果
+    ctx.save();
+    const sunAlpha = 0.15 + Math.sin(anim.frame * 0.01) * 0.05;
+    const sunGrad = ctx.createRadialGradient(W * 0.7, 50, 10, W * 0.7, 50, 200);
+    sunGrad.addColorStop(0, `rgba(255, 230, 109, ${sunAlpha})`);
+    sunGrad.addColorStop(1, 'rgba(255, 230, 109, 0)');
+    ctx.fillStyle = sunGrad;
+    ctx.fillRect(0, 0, W, H);
+    // 光线
+    for (let i = 0; i < 5; i++) {
+      const angle = anim.frame * 0.005 + i * 0.4;
+      ctx.strokeStyle = `rgba(255, 230, 109, ${0.08 + Math.sin(angle) * 0.04})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(W * 0.7, 50);
+      ctx.lineTo(W * 0.7 + Math.cos(angle) * 180, 50 + Math.sin(angle) * 180);
+      ctx.stroke();
+    }
+    ctx.restore();
+    return;
+  }
+
+  if (currentWeather === 'cloudy') {
+    // 多云：额外的云层
+    ctx.save();
+    ctx.globalAlpha = 0.3;
+    for (let i = 0; i < 4; i++) {
+      const cx = ((anim.frame * 0.1 + i * 150) % (W + 200)) - 100;
+      const cy = 30 + i * 25;
+      ctx.fillStyle = '#aaa';
+      ctx.beginPath(); ctx.arc(cx, cy, 25, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(cx + 20, cy - 5, 20, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(cx - 18, cy + 3, 18, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+    return;
+  }
+
+  if (currentWeather === 'windy') {
+    // 大风：飘动的线条
+    ctx.save();
+    ctx.strokeStyle = 'rgba(200, 200, 200, 0.2)';
+    ctx.lineWidth = 1.5;
+    for (const p of weatherParticles) {
+      p.x += p.speed * 2;
+      p.y += Math.sin(anim.frame * 0.02 + p.drift) * 0.5;
+      if (p.x > W + 20) { p.x = -20; p.y = Math.random() * H * 0.7; }
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+      ctx.lineTo(p.x - 15 - p.speed * 3, p.y + Math.sin(anim.frame * 0.03 + p.drift) * 5);
+      ctx.stroke();
+    }
+    // 落叶
+    for (let i = 0; i < 3; i++) {
+      const lx = ((anim.frame * 1.5 + i * 200) % (W + 100)) - 50;
+      const ly = GROUND_Y - 10 + Math.sin(anim.frame * 0.05 + i) * 8;
+      ctx.fillStyle = '#8d6e63';
+      ctx.beginPath(); ctx.arc(lx, ly, 3, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+    return;
+  }
+
+  // 雨天和雪天：粒子效果
+  for (const p of weatherParticles) {
+    p.y += p.speed;
+    p.x += p.drift + (currentWeather === 'rainy' ? -0.5 : Math.sin(anim.frame * 0.01 + p.drift) * 0.5);
+    if (p.y > GROUND_Y) { p.y = -5; p.x = Math.random() * W; }
+    if (p.x < 0) p.x = W;
+    if (p.x > W) p.x = 0;
+
+    ctx.fillStyle = w.particleColor;
+    if (currentWeather === 'rainy') {
+      ctx.globalAlpha = 0.6;
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+      ctx.lineTo(p.x - 1, p.y + p.size * 3);
+      ctx.strokeStyle = '#4fc3f7';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    } else {
+      // 雪天
+      ctx.globalAlpha = 0.8;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+}
+
+initWeather();
+
 // ==================== 本地存储 ====================
 function loadState() {
   try {
@@ -320,10 +467,26 @@ function roundRect(x, y, w, h, r) {
 }
 
 function drawOutsideScene() {
+  // 根据天气调整背景色
+  let skyTop, skyMid, skyBot;
+  switch (currentWeather) {
+    case 'sunny':
+      skyTop = '#0d0520'; skyMid = '#1a0a3e'; skyBot = '#2d1b69'; break;
+    case 'rainy':
+      skyTop = '#1a1a2e'; skyMid = '#2a2a3e'; skyBot = '#3a3a4e'; break;
+    case 'snowy':
+      skyTop = '#2a2a4e'; skyMid = '#3a3a5e'; skyBot = '#4a4a6e'; break;
+    case 'cloudy':
+      skyTop = '#1e1e2e'; skyMid = '#2e2e3e'; skyBot = '#3e3e4e'; break;
+    case 'windy':
+      skyTop = '#151525'; skyMid = '#202035'; skyBot = '#2a2a45'; break;
+    default:
+      skyTop = '#0d0520'; skyMid = '#1a0a3e'; skyBot = '#2d1b69';
+  }
   const grad = ctx.createLinearGradient(0, 0, 0, H);
-  grad.addColorStop(0, '#0d0520');
-  grad.addColorStop(0.6, '#1a0a3e');
-  grad.addColorStop(1, '#2d1b69');
+  grad.addColorStop(0, skyTop);
+  grad.addColorStop(0.6, skyMid);
+  grad.addColorStop(1, skyBot);
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, W, H);
 
@@ -1469,7 +1632,7 @@ function render(ts) {
   ctx.clearRect(0, 0, W, H);
 
   if (catPosition === 'inside') drawInsideScene(!isSleeping);
-  else drawOutsideScene();
+  else { drawOutsideScene(); drawWeatherParticles(); }
 
   const showCat = !(walkAnim.active && walkAnim.progress > 0.9);
   if (showCat) {
@@ -1580,7 +1743,7 @@ function updateUI() {
     btnFeed.disabled = false; btnPlay.disabled = false;
     btnChase.disabled = false; btnHug.disabled = false;
     btnHouse.textContent = isSleeping ? '☀️ 叫醒' : '🏠 回房子';
-    document.getElementById('locBadge').textContent = '🌙 在外面';
+    document.getElementById('locBadge').textContent = '🌙 在外面 ' + WEATHER_TYPES[currentWeather].emoji + ' ' + WEATHER_TYPES[currentWeather].name;
   }
   // Confirm button visibility
   const btnConfirmFeed = document.getElementById('btnConfirmFeed');
@@ -1791,9 +1954,20 @@ function confirmRename() {
 }
 
 function tickState() {
-  if (!isSleeping) { state.hunger = Math.max(0, state.hunger - 5.0); state.happiness = Math.max(0, state.happiness - 0.8); state.energy = Math.max(0, state.energy - 1.5); }
+  if (!isSleeping) {
+    state.hunger = Math.max(0, state.hunger - 5.0);
+    state.happiness = Math.max(0, state.happiness - 0.8);
+    state.energy = Math.max(0, state.energy - 1.5);
+    // 天气影响心情
+    if (catPosition === 'outside') {
+      const w = WEATHER_TYPES[currentWeather];
+      if (w.happyMod !== 0) state.happiness = Math.max(0, state.happiness + w.happyMod * 0.1);
+    }
+  }
   else { const recovery = catPosition === 'inside' ? 1.5 : 1; state.energy = Math.min(100, state.energy + recovery); state.hunger = Math.max(0, state.hunger - 0.2); }
   updateUI(); saveState(); checkAutoVoice();
+  // 天气变化
+  if (catPosition === 'outside') updateWeather();
 }
 
 speechSynthesis.onvoiceschanged = () => speechSynthesis.getVoices();
