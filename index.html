@@ -1472,6 +1472,7 @@ function drawCat(overrideX, overrideScale, liftY) {
   drawNose(0);
   drawMouth(0);
   drawWhiskers(0);
+  drawAccessories(0);
   ctx.restore();
 }
 
@@ -1793,6 +1794,49 @@ function drawWhiskers(offsetY = 0) {
       ctx.quadraticCurveTo(bx + side * len * 0.5, base + (i - 1) * 6 + angle * 15, bx + side * len, base + (i - 1) * 10 + angle * 20);
       ctx.stroke();
     }
+  }
+}
+
+// 绘制配饰（项圈、帽子）
+function drawAccessories(offsetY = 0) {
+  if (!state.unlocked) return;
+  const hx = CX, hy = HEAD_Y + offsetY;
+
+  // 项圈
+  if (state.unlocked.accessories.includes('s_collar')) {
+    ctx.fillStyle = '#e74c3c';
+    ctx.beginPath();
+    ctx.ellipse(hx, hy + 48, 40, 6, 0, 0, Math.PI);
+    ctx.fill();
+    // 铃铛
+    ctx.fillStyle = '#f5c542';
+    ctx.beginPath();
+    ctx.arc(hx, hy + 54, 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#d4a017';
+    ctx.beginPath();
+    ctx.arc(hx, hy + 54, 2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 帽子
+  if (state.unlocked.accessories.includes('s_hat')) {
+    const hatY = hy - 55;
+    // 帽顶
+    ctx.fillStyle = '#2c3e50';
+    ctx.beginPath();
+    ctx.ellipse(hx, hatY, 22, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // 帽檐
+    ctx.fillStyle = '#34495e';
+    ctx.beginPath();
+    ctx.ellipse(hx, hatY + 6, 30, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // 帽带
+    ctx.fillStyle = '#e74c3c';
+    ctx.beginPath();
+    ctx.ellipse(hx, hatY + 2, 22, 3, 0, Math.PI, 0);
+    ctx.fill();
   }
 }
 
