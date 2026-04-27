@@ -223,6 +223,7 @@ function updateWeather() {
     const w = WEATHER_TYPES[currentWeather];
     setSpeech('天气变成了' + w.emoji + ' ' + w.name);
     voice.speak('天气变成了' + w.name);
+    startEnvSound();
   }
   saveState();
 }
@@ -336,6 +337,134 @@ function drawWeatherParticles() {
 }
 
 initWeather();
+
+// ==================== 音效系统 ====================
+let audioCtx = null;
+function getAudioCtx() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  return audioCtx;
+}
+
+function playMeow() {
+  try {
+    const ctx = getAudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(800, ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(400, ctx.currentTime + 0.15);
+    osc.frequency.exponentialRampToValueAtTime(600, ctx.currentTime + 0.3);
+    gain.gain.setValueAtTime(0.3, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.4);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(ctx.currentTime);
+    osc.stop(ctx.currentTime + 0.4);
+  } catch(e) {}
+}
+
+function playPurr() {
+  try {
+    const ctx = getAudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = 25;
+    gain.gain.setValueAtTime(0.15, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 1.5);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(ctx.currentTime);
+    osc.stop(ctx.currentTime + 1.5);
+  } catch(e) {}
+}
+
+function playEat() {
+  try {
+    const ctx = getAudioCtx();
+    for (let i = 0; i < 3; i++) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'square';
+      osc.frequency.value = 200 + Math.random() * 100;
+      gain.gain.setValueAtTime(0.1, ctx.currentTime + i * 0.12);
+      gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + i * 0.12 + 0.08);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(ctx.currentTime + i * 0.12);
+      osc.stop(ctx.currentTime + i * 0.12 + 0.08);
+    }
+  } catch(e) {}
+}
+
+function playHappy() {
+  try {
+    const ctx = getAudioCtx();
+    const notes = [523, 659, 784]; // C5, E5, G5
+    notes.forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.15, ctx.currentTime + i * 0.1);
+      gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + i * 0.1 + 0.2);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(ctx.currentTime + i * 0.1);
+      osc.stop(ctx.currentTime + i * 0.1 + 0.2);
+    });
+  } catch(e) {}
+}
+
+function playSad() {
+  try {
+    const ctx = getAudioCtx();
+    const notes = [392, 349, 330]; // G4, F4, E4
+    notes.forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.12, ctx.currentTime + i * 0.2);
+      gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + i * 0.2 + 0.3);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(ctx.currentTime + i * 0.2);
+      osc.stop(ctx.currentTime + i * 0.2 + 0.3);
+    });
+  } catch(e) {}
+}
+
+function playEnvironmentSound(type) {
+  try {
+    const ctx = getAudioCtx();
+    if (type === 'rain') {
+      // White noise for rain
+      const bufferSize = ctx.sampleRate * 2;
+      const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 0.02;
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 800;
+      const gain = ctx.createGain();
+      gain.gain.value = 0.15;
+      source.connect(filter).connect(gain).connect(ctx.destination);
+      source.loop = true;
+      source.start();
+      return source; // caller can stop
+    }
+  } catch(e) {}
+  return null;
+}
+
+let envSoundSource = null;
+function startEnvSound() {
+  if (envSoundSource) { try { envSoundSource.stop(); } catch(e) {} }
+  if (currentWeather === 'rainy' || currentWeather === 'windy') {
+    envSoundSource = playEnvironmentSound('rain');
+  }
+}
+function stopEnvSound() {
+  if (envSoundSource) { try { envSoundSource.stop(); } catch(e) {} envSoundSource = null; }
+}
 
 // ==================== 本地存储 ====================
 function loadState() {
@@ -1769,6 +1898,8 @@ function feedCat() {
   state.stats.totalFeed++;
   if (!state.stats.fedFoods.includes(selectedFood)) state.stats.fedFoods.push(selectedFood);
   currentAction = 'eating'; voice.action(food.phrase); updateUI(); saveState();
+  playEat();
+  setTimeout(() => playMeow(), 800);
   clearTimeout(actionTimeout); actionTimeout = setTimeout(() => currentAction = 'idle', 2500);
   setTimeout(() => checkAchievements(), 500);
 }
@@ -1797,12 +1928,14 @@ function petCat(e) {
     anim.angryTimer = 3000;
     state.happiness = Math.max(0, state.happiness - 15);
     voice.action('angry');
+    playMeow();
     setSpeech('别碰我的爪子！挠你！');
     updateUI(); saveState();
     return;
   }
 
   state.happiness = Math.min(100, state.happiness + 10); state.stats.totalPet++; voice.action('petting'); updateUI(); saveState();
+  playPurr();
   const heart = document.createElement('div');
   heart.className = 'heart-float';
   heart.textContent = ['❤️', '💕', '💖', '💗'][Math.floor(Math.random() * 4)];
@@ -1818,6 +1951,7 @@ function playCat() {
   state.hunger = Math.max(0, state.hunger - 5);
   state.stats.totalPlay++;
   currentAction = 'playing'; voice.action('playing'); updateUI(); saveState();
+  playHappy();
   clearTimeout(actionTimeout); actionTimeout = setTimeout(() => currentAction = 'idle', 3500);
   setTimeout(() => checkAchievements(), 500);
 }
@@ -1842,6 +1976,7 @@ function hugCat() {
   state.happiness = Math.min(100, state.happiness + 15);
   state.stats.totalHug++;
   speakGirl('好可爱的小猫咪~');
+  playPurr();
   setTimeout(() => voice.action('hugging'), 1500);
   updateUI(); saveState();
   setTimeout(() => { girlAnim.active = false; currentAction = 'idle'; }, 3000);
@@ -1978,6 +2113,8 @@ let audioEnabled = false;
 function enableAudio() {
   if (audioEnabled) return;
   audioEnabled = true;
+  // 初始化音效系统
+  try { getAudioCtx(); } catch(e) {}
   speechSynthesis.cancel();
   voice.speak('你好！我是' + state.name + '！点我摸摸~');
 }
