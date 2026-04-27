@@ -69,11 +69,16 @@
     <button class="btn" id="btnChase">🏃 追逐</button>
     <button class="btn" id="btnHug">🤗 抱抱</button>
     <button class="btn" id="btnHouse">🏠 回房子</button>
+    <button class="btn" id="btnAchieve" style="font-size:12px;padding:8px 10px;">🏆 成就</button>
   </div>
   <div id="foodPanel" style="display:none;margin:8px 0;">
     <div style="color:#f5c542;font-size:12px;margin-bottom:6px;">选择食物：</div>
     <div class="btn-group" id="foodGrid"></div>
     <div id="foodInfo" style="color:#aaa;font-size:11px;margin-top:4px;"></div>
+  </div>
+  <div id="achievePanel" style="display:none;margin:8px 0;max-height:300px;overflow-y:auto;">
+    <div style="color:#f5c542;font-size:12px;margin-bottom:6px;">🏆 成就 <span id="achieveCount"></span></div>
+    <div id="achieveGrid" style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;"></div>
   </div>
   <div class="status">
     <div class="status-item status-hunger"><span>🐟 饥饿</span><div class="status-bar"><div class="status-fill" id="barHunger" style="width:80%"></div></div><span id="valHunger">80</span></div>
@@ -129,6 +134,61 @@ const FOODS = {
   milk:      { name: '牛奶',     emoji: '🥛', hunger: 5,  happiness: 10, energy: 15, color: '#fff9c4', phrase: 'feeding_milk' },
 };
 let selectedFood = 'fish';
+
+// ==================== 成就系统 ====================
+const ACHIEVEMENTS = [
+  { id: 'first_feed',    name: '初次喂食',   emoji: '🍽️',  desc: '第一次喂食',            check: s => s.stats.totalFeed >= 1 },
+  { id: 'feed_10',       name: '喂食新手',   emoji: '🐟',  desc: '累计喂食10次',          check: s => s.stats.totalFeed >= 10 },
+  { id: 'feed_50',       name: '喂食达人',   emoji: '🎣',  desc: '累计喂食50次',          check: s => s.stats.totalFeed >= 50 },
+  { id: 'feed_100',      name: '喂食大师',   emoji: '👨‍🍳', desc: '累计喂食100次',         check: s => s.stats.totalFeed >= 100 },
+  { id: 'first_play',    name: '初次玩耍',   emoji: '🧶',  desc: '第一次玩耍',            check: s => s.stats.totalPlay >= 1 },
+  { id: 'play_20',       name: '玩耍达人',   emoji: '🎮',  desc: '累计玩耍20次',          check: s => s.stats.totalPlay >= 20 },
+  { id: 'play_50',       name: '玩耍大师',   emoji: '🏆',  desc: '累计玩耍50次',          check: s => s.stats.totalPlay >= 50 },
+  { id: 'first_hug',     name: '初次抱抱',   emoji: '🤗',  desc: '第一次抱抱',            check: s => s.stats.totalHug >= 1 },
+  { id: 'hug_20',        name: '抱抱达人',   emoji: '💕',  desc: '累计抱抱20次',          check: s => s.stats.totalHug >= 20 },
+  { id: 'first_chase',   name: '初次追逐',   emoji: '🏃',  desc: '第一次追逐',            check: s => s.stats.totalChase >= 1 },
+  { id: 'happy_100',     name: '超级开心',   emoji: '😆',  desc: '开心值达到100',         check: s => state.happiness >= 100 },
+  { id: 'full_stats',    name: '状态全满',   emoji: '💯',  desc: '三项属性全部满值',       check: s => state.hunger >= 100 && state.happiness >= 100 && state.energy >= 100 },
+  { id: 'pet_cat_10',    name: '摸猫10次',   emoji: '👋',  desc: '摸猫10次',              check: s => s.stats.totalPet >= 10 },
+  { id: 'pet_cat_50',    name: '摸猫50次',   emoji: '🤚',  desc: '摸猫50次',              check: s => s.stats.totalPet >= 50 },
+  { id: 'night_owl',     name: '夜猫子',     emoji: '🌙',  desc: '在室外度过一整夜',      check: s => s.stats.totalSessions >= 3 },
+  { id: 'all_foods',     name: '美食家',     emoji: '🍴',  desc: '喂过所有种类的食物',     check: s => s.stats.fedFoods && Object.keys(FOODS).every(f => s.stats.fedFoods.includes(f)) },
+];
+
+function initStats() {
+  if (!state.stats) {
+    state.stats = { totalFeed: 0, totalPlay: 0, totalChase: 0, totalHug: 0, totalPet: 0, unlockedAchievements: [], fedFoods: [], totalSessions: (state.stats?.totalSessions || 0) + 1 };
+  }
+}
+initStats();
+
+function checkAchievements() {
+  const newUnlocks = [];
+  for (const ach of ACHIEVEMENTS) {
+    if (!state.stats.unlockedAchievements.includes(ach.id) && ach.check(state)) {
+      state.stats.unlockedAchievements.push(ach.id);
+      newUnlocks.push(ach);
+    }
+  }
+  if (newUnlocks.length > 0) {
+    showAchievementPopup(newUnlocks);
+  }
+  saveState();
+}
+
+function showAchievementPopup(achievements) {
+  const popup = document.createElement('div');
+  popup.style.cssText = 'position:fixed;top:20px;left:50%;transform:translateX(-50%);background:linear-gradient(135deg,#2d2d44,#1e1e32);border:2px solid #f5c542;border-radius:12px;padding:12px 20px;z-index:1000;animation:slideIn 0.5s ease;box-shadow:0 8px 32px rgba(245,197,66,0.3);';
+  popup.innerHTML = achievements.map(a => `<div style="color:#f5c542;font-size:14px;">🏆 成就解锁：${a.emoji} ${a.name}！</div>`).join('');
+  document.body.appendChild(popup);
+  voice.speak('恭喜解锁' + achievements.map(a => a.name).join('、'));
+  setTimeout(() => { popup.style.opacity = '0'; popup.style.transition = 'opacity 0.5s'; setTimeout(() => popup.remove(), 500); }, 3000);
+}
+
+// Add slide-in animation
+const styleSheet = document.createElement('style');
+styleSheet.textContent = `@keyframes slideIn { from { transform: translateX(-50%) translateY(-20px); opacity: 0; } to { transform: translateX(-50%) translateY(0); opacity: 1; } }`;
+document.head.appendChild(styleSheet);
 
 // ==================== 本地存储 ====================
 function loadState() {
@@ -1511,6 +1571,7 @@ function updateUI() {
     const btnConfirmFeed = document.getElementById('btnConfirmFeed');
     if (btnConfirmFeed) btnConfirmFeed.style.display = 'none';
     document.getElementById('foodPanel').style.display = 'none';
+    document.getElementById('achievePanel').style.display = 'none';
     if (isSleeping) { btnHouse.textContent = '☀️ 叫醒'; }
     else if (wakeAnim.active) { btnHouse.textContent = '⏳ 起床中...'; btnHouse.disabled = true; }
     else { btnHouse.textContent = '🌳 出去玩'; btnHouse.disabled = false; }
@@ -1542,15 +1603,18 @@ function feedCat() {
   state.hunger = Math.min(100, state.hunger + food.hunger);
   state.happiness = Math.min(100, state.happiness + food.happiness);
   state.energy = Math.min(100, state.energy + food.energy);
+  state.stats.totalFeed++;
+  if (!state.stats.fedFoods.includes(selectedFood)) state.stats.fedFoods.push(selectedFood);
   currentAction = 'eating'; voice.action(food.phrase); updateUI(); saveState();
   clearTimeout(actionTimeout); actionTimeout = setTimeout(() => currentAction = 'idle', 2500);
+  setTimeout(() => checkAchievements(), 500);
 }
 
 function petCat(e) {
   if (isSleeping) {
     if (catPosition === 'inside') { setSpeech('呼噜呼噜...床好舒服...'); voice.action('petting_inside'); }
     else { setSpeech(state.name + '在睡觉，轻轻摸~'); }
-    state.happiness = Math.min(100, state.happiness + 5); updateUI(); saveState(); return;
+    state.happiness = Math.min(100, state.happiness + 5); state.stats.totalPet++; updateUI(); saveState(); return;
   }
 
   const rect = canvas.getBoundingClientRect();
@@ -1575,7 +1639,7 @@ function petCat(e) {
     return;
   }
 
-  state.happiness = Math.min(100, state.happiness + 10); voice.action('petting'); updateUI(); saveState();
+  state.happiness = Math.min(100, state.happiness + 10); state.stats.totalPet++; voice.action('petting'); updateUI(); saveState();
   const heart = document.createElement('div');
   heart.className = 'heart-float';
   heart.textContent = ['❤️', '💕', '💖', '💗'][Math.floor(Math.random() * 4)];
@@ -1589,8 +1653,10 @@ function playCat() {
   if (state.energy < 15) { setSpeech(state.name + '太累了，不想玩了~'); return; }
   state.happiness = Math.min(100, state.happiness + 15); state.energy = Math.max(0, state.energy - 10);
   state.hunger = Math.max(0, state.hunger - 5);
+  state.stats.totalPlay++;
   currentAction = 'playing'; voice.action('playing'); updateUI(); saveState();
   clearTimeout(actionTimeout); actionTimeout = setTimeout(() => currentAction = 'idle', 3500);
+  setTimeout(() => checkAchievements(), 500);
 }
 
 function chaseCat() {
@@ -1599,20 +1665,24 @@ function chaseCat() {
   girlAnim = { active: true, type: 'chasing', progress: 0, duration: 4, girlX: 100, catX: CX, catLiftY: 0 };
   state.happiness = Math.min(100, state.happiness + 20);
   state.energy = Math.max(0, state.energy - 10);
+  state.stats.totalChase++;
   speakGirl('来追我呀~');
   setTimeout(() => voice.action('chasing'), 2000);
   updateUI(); saveState();
   setTimeout(() => { girlAnim.active = false; currentAction = 'idle'; }, 4000);
+  setTimeout(() => checkAchievements(), 500);
 }
 
 function hugCat() {
   if (catPosition === 'inside' || isSleeping || walkAnim.active || girlAnim.active) return;
   girlAnim = { active: true, type: 'hugging', progress: 0, duration: 3, girlX: 150, catX: CX, catLiftY: 0 };
   state.happiness = Math.min(100, state.happiness + 15);
+  state.stats.totalHug++;
   speakGirl('好可爱的小猫咪~');
   setTimeout(() => voice.action('hugging'), 1500);
   updateUI(); saveState();
   setTimeout(() => { girlAnim.active = false; currentAction = 'idle'; }, 3000);
+  setTimeout(() => checkAchievements(), 500);
 }
 
 function toggleHouse() {
@@ -1685,6 +1755,35 @@ function toggleFoodPanel() {
     panel.style.display = 'none';
   }
 }
+
+// ==================== 成就面板 ====================
+function renderAchievementPanel() {
+  const grid = document.getElementById('achieveGrid');
+  grid.innerHTML = '';
+  let unlocked = 0;
+  for (const ach of ACHIEVEMENTS) {
+    const isUnlocked = state.stats.unlockedAchievements.includes(ach.id);
+    if (isUnlocked) unlocked++;
+    const div = document.createElement('div');
+    div.style.cssText = `background:${isUnlocked ? '#2d2d44' : '#1a1a2e'};border:1px solid ${isUnlocked ? '#f5c542' : '#333'};border-radius:8px;padding:8px;text-align:center;opacity:${isUnlocked ? 1 : 0.4};`;
+    div.innerHTML = `<div style="font-size:20px;">${ach.emoji}</div><div style="color:#f5c542;font-size:11px;">${isUnlocked ? ach.name : '???'}</div><div style="color:#888;font-size:10px;">${ach.desc}</div>`;
+    grid.appendChild(div);
+  }
+  document.getElementById('achieveCount').textContent = `(${unlocked}/${ACHIEVEMENTS.length})`;
+}
+
+function toggleAchievementPanel() {
+  const panel = document.getElementById('achievePanel');
+  const foodPanel = document.getElementById('foodPanel');
+  if (panel.style.display === 'none' || !panel.style.display) {
+    foodPanel.style.display = 'none';
+    document.getElementById('btnConfirmFeed').style.display = 'none';
+    panel.style.display = 'block';
+    renderAchievementPanel();
+  } else {
+    panel.style.display = 'none';
+  }
+}
 function confirmRename() {
   const name = document.getElementById('nameInput').value.trim();
   if (name) { state.name = name; setSpeech('以后我就叫 ' + name + ' 啦！'); voice.speak('我叫' + name); updateUI(); saveState(); }
@@ -1716,6 +1815,7 @@ document.getElementById('btnPlay').addEventListener('click', () => { audioEnable
 document.getElementById('btnChase').addEventListener('click', () => { audioEnabled = true; chaseCat(); });
 document.getElementById('btnHug').addEventListener('click', () => { audioEnabled = true; hugCat(); });
 document.getElementById('btnHouse').addEventListener('click', () => { audioEnabled = true; toggleHouse(); });
+document.getElementById('btnAchieve').addEventListener('click', () => { audioEnabled = true; toggleAchievementPanel(); });
 document.getElementById('catName').addEventListener('click', () => { audioEnabled = true; renameCat(); });
 document.getElementById('nameInput').addEventListener('keydown', e => { if (e.key === 'Enter') confirmRename(); });
 canvas.addEventListener('click', (e) => { audioEnabled = true; petCat(e); });
