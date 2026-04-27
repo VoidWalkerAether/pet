@@ -76,6 +76,7 @@
     <button class="btn" id="btnMiniGame" style="font-size:12px;padding:8px 10px;">🎮 抓老鼠</button>
     <button class="btn" id="btnShop" style="font-size:12px;padding:8px 10px;">🏪 商店</button>
     <button class="btn" id="btnGarden" style="font-size:12px;padding:8px 10px;">🌱 种花</button>
+    <button class="btn" id="btnAdopt" style="font-size:12px;padding:8px 10px;">🐶 领养</button>
     <button class="btn" id="btnPhoto" style="font-size:12px;padding:8px 10px;">📷 拍照</button>
     <button class="btn" id="btnDiary" style="font-size:12px;padding:8px 10px;">📖 日记</button>
   </div>
@@ -2216,6 +2217,7 @@ function render(ts) {
         const gy = girlAnim.active ? girlAnim.girlY : GIRL_GY;
         drawGirl(gx, gy, girlExpr, girlAnim.progress);
       }
+      drawSecondPet();
       drawGarden();
       if (currentAction === 'eating' && catPosition === 'outside') drawFish();
       if (currentAction === 'playing' && catPosition === 'outside') drawYarnBall();
@@ -2405,6 +2407,78 @@ function renderDiary() {
 
 function closeDiary() {
   document.getElementById('diaryPanel').style.display = 'none';
+}
+
+// ==================== 多宠物系统 ====================
+let secondPet = { type: null, name: '', anim: { frame: 0, breathPhase: 0 } };
+
+function initSecondPet() {
+  if (!state.secondPet) state.secondPet = { type: null, name: '' };
+  secondPet = state.secondPet;
+}
+initSecondPet();
+
+function adoptSecondPet(type) {
+  if (secondPet.type) {
+    setSpeech('已经有小伙伴了~');
+    return;
+  }
+  secondPet.type = type;
+  secondPet.name = type === 'dog' ? '旺财' : '小兔';
+  state.secondPet = secondPet;
+  setSpeech('欢迎' + secondPet.name + '加入！');
+  voice.speak('欢迎' + secondPet.name + '加入');
+  playHappy();
+  saveState();
+  addDiaryEntry('迎来了新朋友' + secondPet.name + '！');
+}
+
+function drawDog(dx, dy, scale) {
+  const sf = scale || 1;
+  ctx.save();
+  ctx.translate(dx, dy);
+  ctx.scale(sf, sf);
+  const breath = Math.sin(anim.frame * 0.02) * 3;
+  ctx.fillStyle = '#c8a96e';
+  ctx.beginPath(); ctx.ellipse(0, breath, 30, 18, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#f5deb3';
+  ctx.beginPath(); ctx.ellipse(0, breath + 5, 18, 10, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#c8a96e';
+  ctx.fillRect(-20, breath + 12, 8, 12);
+  ctx.fillRect(-5, breath + 12, 8, 12);
+  ctx.fillRect(12, breath + 12, 8, 12);
+  ctx.fillStyle = '#f5deb3';
+  ctx.beginPath(); ctx.ellipse(-16, breath + 26, 6, 3, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(1, breath + 26, 6, 3, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(16, breath + 26, 6, 3, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#c8a96e'; ctx.lineWidth = 5; ctx.lineCap = 'round';
+  const tailWag = Math.sin(anim.frame * 0.1) * 0.4;
+  ctx.beginPath();
+  ctx.moveTo(28, breath - 5);
+  ctx.quadraticCurveTo(40, breath - 18 + tailWag * 10, 35, breath - 28 + tailWag * 8);
+  ctx.stroke();
+  ctx.fillStyle = '#c8a96e';
+  ctx.beginPath(); ctx.arc(35, breath - 15, 14, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#a08050';
+  ctx.beginPath(); ctx.ellipse(26, breath - 22, 5, 9, -0.3, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(44, breath - 22, 5, 9, 0.3, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#333';
+  ctx.beginPath(); ctx.arc(30, breath - 17, 3, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(40, breath - 17, 3, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#333';
+  ctx.beginPath(); ctx.arc(35, breath - 10, 3, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#333'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.arc(35, breath - 6, 4, 0, Math.PI); ctx.stroke();
+  ctx.fillStyle = '#ff6b9d';
+  ctx.beginPath(); ctx.ellipse(37, breath - 3, 2, 4, 0.2, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
+function drawSecondPet() {
+  if (!secondPet.type || catPosition !== 'outside') return;
+  if (secondPet.type === 'dog') {
+    drawDog(180, GROUND_Y - 10, 0.8);
+  }
 }
       if (isSleeping) drawDrool(catPosition === 'inside');
       if (isSleeping && !wakeAnim.active) {
@@ -2749,6 +2823,16 @@ document.getElementById('btnShop').addEventListener('click', () => { audioEnable
 document.getElementById('btnGarden').addEventListener('click', () => { audioEnabled = true; openGarden(); });
 document.getElementById('btnPhoto').addEventListener('click', () => { audioEnabled = true; takeScreenshot(); });
 document.getElementById('btnDiary').addEventListener('click', () => { audioEnabled = true; openDiary(); });
+document.getElementById('btnAdopt').addEventListener('click', () => {
+  audioEnabled = true;
+  if (secondPet.type) {
+    setSpeech(secondPet.name + '正在陪你玩呢~');
+  } else {
+    if (confirm('要领养旺财🐶吗？它会成为猫咪的好伙伴！（免费）')) {
+      adoptSecondPet('dog');
+    }
+  }
+});
 document.getElementById('shopGrid').addEventListener('click', handleShopClick);
 document.getElementById('catName').addEventListener('click', () => { audioEnabled = true; renameCat(); });
 document.getElementById('nameInput').addEventListener('keydown', e => { if (e.key === 'Enter') confirmRename(); });
