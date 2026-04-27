@@ -98,6 +98,7 @@
     <div class="status-item status-happy"><span>💖 开心</span><div class="status-bar"><div class="status-fill" id="barHappy" style="width:60%"></div></div><span id="valHappy">60</span></div>
     <div class="status-item status-energy"><span>⚡ 精力</span><div class="status-bar"><div class="status-fill" id="barEnergy" style="width:75%"></div></div><span id="valEnergy">75</span></div>
     <div class="status-item" style="color:#f5c542;font-size:13px;"><span>💰 金币</span><span id="valCoins" style="margin-left:auto;">0</span></div>
+    <div class="status-item" style="color:#ccc;font-size:13px;"><span>心情</span><span id="valMood" style="margin-left:auto;">😊 开心</span></div>
   </div>
 </div>
 
@@ -641,6 +642,59 @@ function drawMiniGameUI() {
 }
 
 // ==================== 本地存储 ====================
+
+// ==================== 心情可视化 ====================
+const MOODS = {
+  ecstatic:    { name: '狂喜', emoji: '🥰', minAvg: 90,  breathAmp: 6, tailTarget: 1.0, blinkInterval: 4000 },
+  happy:       { name: '开心', emoji: '😊', minAvg: 70,  breathAmp: 4, tailTarget: 0.8, blinkInterval: 3500 },
+  normal:      { name: '普通', emoji: '😐', minAvg: 40,  breathAmp: 3, tailTarget: 0.3, blinkInterval: 3000 },
+  sad:         { name: '难过', emoji: '😢', minAvg: 20,  breathAmp: 2, tailTarget: 0.1, blinkInterval: 2500 },
+  depressed:   { name: '沮丧', emoji: '😞', minAvg: 0,   breathAmp: 1, tailTarget: -0.2, blinkInterval: 2000 },
+};
+
+function getCurrentMood() {
+  const avg = (state.hunger + state.happiness + state.energy) / 3;
+  for (const [id, mood] of Object.entries(MOODS)) {
+    if (avg >= mood.minAvg) return { id, ...mood };
+  }
+  return { id: 'depressed', ...MOODS.depressed };
+}
+
+let moodBubble = { active: false, timer: 0, interval: 8 };
+
+function updateMoodBubble(dt) {
+  if (!moodBubble.active) {
+    moodBubble.timer += dt;
+    if (moodBubble.timer >= moodBubble.interval) {
+      moodBubble.active = true;
+      moodBubble.timer = 0;
+    }
+  }
+}
+
+function drawMoodBubble() {
+  if (!moodBubble.active || catPosition === 'inside' || isSleeping || currentAction !== 'idle') return;
+  const mood = getCurrentMood();
+  if (mood.id === 'normal' || mood.id === 'happy') return;
+
+  const bx = CX + 60, by = HEAD_Y - 80;
+  const alpha = 0.7 + Math.sin(anim.frame * 0.05) * 0.3;
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = '#fff';
+  ctx.beginPath();
+  ctx.arc(bx, by, 16, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(bx - 8, by + 14);
+  ctx.lineTo(bx - 14, by + 24);
+  ctx.lineTo(bx - 2, by + 14);
+  ctx.fill();
+  ctx.font = '18px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(mood.emoji, bx, by + 6);
+  ctx.textAlign = 'start';
+  ctx.globalAlpha = 1;
+}
 function loadState() {
   try {
     const s = JSON.parse(localStorage.getItem(STORAGE_KEY));
@@ -1862,6 +1916,11 @@ function render(ts) {
   anim.frame++;
   anim.breathPhase += dt * 1.5;
 
+  // 心情影响呼吸幅度
+  const mood = getCurrentMood();
+  anim.breathAmp = mood.breathAmp;
+  anim.blinkInterval = mood.blinkInterval;
+
   anim.blinkTimer += dt * 1000;
   if (!anim.isBlinking && anim.blinkTimer > anim.blinkInterval + Math.random() * 1500) {
     anim.isBlinking = true; anim.blinkTimer = 0;
@@ -1881,6 +1940,7 @@ function render(ts) {
   if (isSleeping) { anim.zzzPhase += dt * 2; anim.droolY += dt * 0.5; }
   updateTail(dt);
   updateMiniGame(dt);
+  updateMoodBubble(dt);
 
   // 走路动画
   if (walkAnim.active) {
@@ -2005,6 +2065,7 @@ function render(ts) {
       if (currentAction === 'playing' && catPosition === 'outside') drawYarnBall();
       drawMouse();
       drawMiniGameUI();
+      drawMoodBubble();
 
 // ==================== 宠物商店 ====================
 const SHOP_ITEMS = [
@@ -2124,6 +2185,8 @@ function updateUI() {
   document.getElementById('valHappy').textContent = h;
   document.getElementById('valEnergy').textContent = e;
   document.getElementById('valCoins').textContent = state.coins || 0;
+  const mood = getCurrentMood();
+  document.getElementById('valMood').textContent = mood.emoji + ' ' + mood.name;
   document.getElementById('catName').textContent = state.name + ' 🐱 ' + getGrowthStage().emoji + ' (' + getAgeDisplay() + ')';
 
   const btnFeed = document.getElementById('btnFeed');
