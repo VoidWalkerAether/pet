@@ -75,6 +75,7 @@
     <button class="btn" id="btnAchieve" style="font-size:12px;padding:8px 10px;">🏆 成就</button>
     <button class="btn" id="btnMiniGame" style="font-size:12px;padding:8px 10px;">🎮 抓老鼠</button>
     <button class="btn" id="btnShop" style="font-size:12px;padding:8px 10px;">🏪 商店</button>
+    <button class="btn" id="btnGarden" style="font-size:12px;padding:8px 10px;">🌱 种花</button>
   </div>
   <div id="foodPanel" style="display:none;margin:8px 0;">
     <div style="color:#f5c542;font-size:12px;margin-bottom:6px;">选择食物：</div>
@@ -92,6 +93,11 @@
       <button onclick="closeShop()" style="background:none;border:none;color:#f5c542;cursor:pointer;font-size:14px;">✖ 关闭</button>
     </div>
     <div id="shopGrid" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;"></div>
+  </div>
+  <div id="gardenPanel" style="display:none;margin:8px 0;">
+    <div style="color:#f5c542;font-size:12px;margin-bottom:6px;">🌱 选择花种：</div>
+    <div class="btn-group" id="gardenGrid"></div>
+    <div id="gardenInfo" style="color:#aaa;font-size:11px;margin-top:4px;"></div>
   </div>
   <div class="status">
     <div class="status-item status-hunger"><span>🐟 饥饿</span><div class="status-bar"><div class="status-fill" id="barHunger" style="width:80%"></div></div><span id="valHunger">80</span></div>
@@ -642,6 +648,102 @@ function drawMiniGameUI() {
 }
 
 // ==================== 本地存储 ====================
+
+// ==================== 花园系统 ====================
+const FLOWER_TYPES = [
+  { id: 'rose',    name: '玫瑰', emoji: '🌹', color: '#e74c3c', growTime: 60 },
+  { id: 'sunflower', name: '向日葵', emoji: '🌻', color: '#f5c542', growTime: 90 },
+  { id: 'tulip',   name: '郁金香', emoji: '🌷', color: '#ff6b9d', growTime: 45 },
+  { id: 'daisy',   name: '雏菊', emoji: '🌼', color: '#fff9c4', growTime: 30 },
+];
+
+let garden = { flowers: [], lastPlant: 0 };
+
+function initGarden() {
+  if (!state.garden) state.garden = { flowers: [], totalPlanted: 0 };
+  garden = state.garden;
+}
+initGarden();
+
+function plantFlower(typeId) {
+  if (catPosition === 'inside') { setSpeech('在房子里种不了花~'); return; }
+  const type = FLOWER_TYPES.find(f => f.id === typeId);
+  if (!type) return;
+
+  garden.flowers.push({
+    type: typeId,
+    x: 50 + Math.random() * 350,
+    y: GROUND_Y - 5 - Math.random() * 15,
+    planted: Date.now(),
+    growTime: type.growTime,
+  });
+  garden.totalPlanted = (garden.totalPlanted || 0) + 1;
+  state.garden = garden;
+  setSpeech('种下了一朵' + type.emoji + ' ' + type.name + '！');
+  voice.speak('种下了一朵' + type.name);
+  saveState();
+}
+
+function updateGarden() {
+  // 花朵生长
+  const now = Date.now();
+  for (const flower of garden.flowers) {
+    // Growth is handled visually
+  }
+}
+
+function drawFlower(fx, fy, type, progress) {
+  const t = FLOWER_TYPES.find(f => f.id === type);
+  if (!t) return;
+  const stemH = 15 + progress * 20;
+
+  // 茎
+  ctx.strokeStyle = '#27ae60';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(fx, fy);
+  ctx.lineTo(fx, fy - stemH);
+  ctx.stroke();
+
+  // 叶子
+  if (progress > 0.3) {
+    ctx.fillStyle = '#2ecc71';
+    ctx.beginPath();
+    ctx.ellipse(fx - 5, fy - stemH * 0.5, 6, 3, -0.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(fx + 5, fy - stemH * 0.6, 6, 3, 0.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 花朵
+  if (progress > 0.6) {
+    const bloomP = Math.min(1, (progress - 0.6) / 0.4);
+    const r = 5 + bloomP * 5;
+    ctx.fillStyle = t.color;
+    for (let i = 0; i < 5; i++) {
+      const angle = (i / 5) * Math.PI * 2 + anim.frame * 0.01;
+      ctx.beginPath();
+      ctx.arc(fx + Math.cos(angle) * r * 0.5, fy - stemH + Math.sin(angle) * r * 0.5, r * 0.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // 花心
+    ctx.fillStyle = '#f5c542';
+    ctx.beginPath();
+    ctx.arc(fx, fy - stemH, r * 0.3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawGarden() {
+  if (catPosition !== 'outside' || garden.flowers.length === 0) return;
+  const now = Date.now();
+  for (const flower of garden.flowers) {
+    const elapsed = (now - flower.planted) / 1000;
+    const progress = Math.min(1, elapsed / flower.growTime);
+    drawFlower(flower.x, flower.y, flower.type, progress);
+  }
+}
 
 // ==================== 心情可视化 ====================
 const MOODS = {
@@ -2061,6 +2163,7 @@ function render(ts) {
         const gy = girlAnim.active ? girlAnim.girlY : GIRL_GY;
         drawGirl(gx, gy, girlExpr, girlAnim.progress);
       }
+      drawGarden();
       if (currentAction === 'eating' && catPosition === 'outside') drawFish();
       if (currentAction === 'playing' && catPosition === 'outside') drawYarnBall();
       drawMouse();
@@ -2156,6 +2259,35 @@ function handleShopClick(e) {
   const item = SHOP_ITEMS.find(i => i.id === itemId);
   if (item) buyItem(item);
 }
+
+// ==================== 花园面板 ====================
+function openGarden() {
+  if (catPosition === 'inside') { setSpeech('在房子里种不了花~'); return; }
+  document.getElementById('foodPanel').style.display = 'none';
+  document.getElementById('achievePanel').style.display = 'none';
+  document.getElementById('shopPanel').style.display = 'none';
+  shopOpen = false;
+  const panel = document.getElementById('gardenPanel');
+  panel.style.display = 'block';
+  renderGardenPanel();
+}
+
+function renderGardenPanel() {
+  const grid = document.getElementById('gardenGrid');
+  grid.innerHTML = '';
+  for (const flower of FLOWER_TYPES) {
+    const btn = document.createElement('button');
+    btn.className = 'food-btn';
+    btn.textContent = flower.emoji + ' ' + flower.name;
+    btn.addEventListener('click', () => { plantFlower(flower.id); });
+    grid.appendChild(btn);
+  }
+  document.getElementById('gardenInfo').textContent = '已种 ' + (garden.flowers || []).length + ' 朵花';
+}
+
+function closeGarden() {
+  document.getElementById('gardenPanel').style.display = 'none';
+}
       if (isSleeping) drawDrool(catPosition === 'inside');
       if (isSleeping && !wakeAnim.active) {
         ctx.fillStyle = '#ffe66d';
@@ -2205,6 +2337,8 @@ function updateUI() {
     document.getElementById('foodPanel').style.display = 'none';
     document.getElementById('achievePanel').style.display = 'none';
     document.getElementById('shopPanel').style.display = 'none'; shopOpen = false;
+    document.getElementById('gardenPanel').style.display = 'none';
+    document.getElementById('btnGarden').disabled = true;
     if (isSleeping) { btnHouse.textContent = '☀️ 叫醒'; }
     else if (wakeAnim.active) { btnHouse.textContent = '⏳ 起床中...'; btnHouse.disabled = true; }
     else { btnHouse.textContent = '🌳 出去玩'; btnHouse.disabled = false; }
@@ -2214,6 +2348,7 @@ function updateUI() {
     btnChase.disabled = false; btnHug.disabled = false;
     document.getElementById('btnMiniGame').disabled = isSleeping;
     document.getElementById('btnShop').disabled = false;
+    document.getElementById('btnGarden').disabled = false;
     btnHouse.textContent = isSleeping ? '☀️ 叫醒' : '🏠 回房子';
     document.getElementById('locBadge').textContent = '🌙 在外面 ' + WEATHER_TYPES[currentWeather].emoji + ' ' + WEATHER_TYPES[currentWeather].name;
   }
@@ -2487,6 +2622,7 @@ document.getElementById('btnHouse').addEventListener('click', () => { audioEnabl
 document.getElementById('btnAchieve').addEventListener('click', () => { audioEnabled = true; toggleAchievementPanel(); });
 document.getElementById('btnMiniGame').addEventListener('click', () => { audioEnabled = true; if (miniGame.active) { stopMiniGame(); } else { startMiniGame(); } });
 document.getElementById('btnShop').addEventListener('click', () => { audioEnabled = true; openShop(); });
+document.getElementById('btnGarden').addEventListener('click', () => { audioEnabled = true; openGarden(); });
 document.getElementById('shopGrid').addEventListener('click', handleShopClick);
 document.getElementById('catName').addEventListener('click', () => { audioEnabled = true; renameCat(); });
 document.getElementById('nameInput').addEventListener('keydown', e => { if (e.key === 'Enter') confirmRename(); });
