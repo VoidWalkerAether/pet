@@ -1,0 +1,1603 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>电子宠物猫</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+    font-family: 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+  }
+  .container {
+    background: linear-gradient(180deg, #2d2d44 0%, #1e1e32 100%);
+    border: 3px solid #f5c542;
+    border-radius: 16px;
+    padding: 16px;
+    width: 560px;
+    text-align: center;
+    box-shadow: 0 8px 32px rgba(245, 197, 66, 0.2);
+  }
+  .cat-name { color: #f5c542; font-size: 20px; margin-bottom: 6px; cursor: pointer; transition: color 0.2s; }
+  .cat-name:hover { color: #fff; }
+  canvas { background: #1a0a3e; border: 2px solid #f5c542; border-radius: 12px; display: block; margin: 0 auto; cursor: pointer; width: 500px; }
+  .speech-bubble { background: #fff; color: #333; padding: 8px 12px; border-radius: 14px; font-size: 13px; margin: 8px 0; min-height: 36px; position: relative; transition: opacity 0.3s; }
+  .speech-bubble::after { content: ''; position: absolute; bottom: -8px; left: 50%; transform: translateX(-50%); border-left: 8px solid transparent; border-right: 8px solid transparent; border-top: 8px solid #fff; }
+  .btn-group { display: flex; gap: 6px; justify-content: center; margin: 8px 0; flex-wrap: wrap; }
+  .btn { background: #f5c542; color: #2d2d44; border: none; padding: 10px 14px; font-size: 14px; font-family: inherit; font-weight: bold; border-radius: 8px; cursor: pointer; transition: transform 0.1s, background 0.2s; }
+  .btn:hover { background: #ffe066; transform: translateY(-2px); }
+  .btn:active { transform: scale(0.95); }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+  .status { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
+  .status-item { display: flex; align-items: center; gap: 8px; color: #ccc; font-size: 13px; }
+  .status-bar { flex: 1; height: 10px; background: #1a1a2e; border: 1px solid #444; border-radius: 5px; overflow: hidden; }
+  .status-fill { height: 100%; border-radius: 5px; transition: width 0.5s ease; }
+  .status-hunger .status-fill { background: linear-gradient(90deg, #ff6b6b, #ee5a24); }
+  .status-happy .status-fill { background: linear-gradient(90deg, #4ecdc4, #44bd9e); }
+  .status-energy .status-fill { background: linear-gradient(90deg, #ffe66d, #f5c542); }
+  .heart-float { position: absolute; font-size: 22px; pointer-events: none; animation: floatUp 1.2s ease-out forwards; }
+  @keyframes floatUp { 0% { opacity: 1; transform: translateY(0) scale(1); } 100% { opacity: 0; transform: translateY(-80px) scale(1.5); } }
+  .name-edit { display: none; margin: 8px 0; }
+  .name-edit input { background: #1a1a2e; color: #fff; border: 2px solid #f5c542; padding: 8px 12px; font-family: inherit; font-size: 14px; border-radius: 8px; text-align: center; width: 160px; outline: none; }
+  .name-edit input:focus { border-color: #ffe066; }
+  .container { position: relative; }
+  .location-badge { display: inline-block; background: rgba(245,197,66,0.15); color: #f5c542; padding: 3px 10px; border-radius: 10px; font-size: 12px; margin-bottom: 6px; }
+</style>
+</head>
+<body>
+<div class="container" id="app">
+  <div class="cat-name" id="catName" title="点击改名">小橘 🐱</div>
+  <div class="location-badge" id="locBadge">🌙 在外面</div>
+  <div class="name-edit" id="nameEdit">
+    <input type="text" id="nameInput" maxlength="10" placeholder="输入猫咪名字">
+  </div>
+  <canvas id="catCanvas" width="600" height="480"></canvas>
+  <div class="speech-bubble" id="speech">你好呀！我是小橘~</div>
+  <div class="btn-group">
+    <button class="btn" id="btnFeed">🐟 喂食</button>
+    <button class="btn" id="btnPlay">🧶 玩耍</button>
+    <button class="btn" id="btnChase">🏃 追逐</button>
+    <button class="btn" id="btnHug">🤗 抱抱</button>
+    <button class="btn" id="btnHouse">🏠 回房子</button>
+  </div>
+  <div class="status">
+    <div class="status-item status-hunger"><span>🐟 饥饿</span><div class="status-bar"><div class="status-fill" id="barHunger" style="width:80%"></div></div><span id="valHunger">80</span></div>
+    <div class="status-item status-happy"><span>💖 开心</span><div class="status-bar"><div class="status-fill" id="barHappy" style="width:60%"></div></div><span id="valHappy">60</span></div>
+    <div class="status-item status-energy"><span>⚡ 精力</span><div class="status-bar"><div class="status-fill" id="barEnergy" style="width:75%"></div></div><span id="valEnergy">75</span></div>
+  </div>
+</div>
+
+<script>
+// ==================== 核心数据 ====================
+const STORAGE_KEY = 'house_cat_pet_v5';
+const CX = 300, HEAD_Y = 330, BODY_Y = 390;
+const GROUND_Y = 410;
+const GIRL_GY = 425;
+const GIRL_SCALE = 1.8;
+
+const DEFAULT_STATE = { name: '小橘', hunger: 80, happiness: 60, energy: 75, catPosition: 'outside', lastUpdate: Date.now() };
+let state = loadState();
+let currentAction = 'idle';
+let actionTimeout = null;
+let catPosition = state.catPosition || 'outside';
+let isSleeping = false;
+let walkAnim = { active: false, direction: 'in', progress: 0, catX: 300, catScale: 1, girlX: 150, girlScale: GIRL_SCALE };
+
+// 起床动画
+let wakeAnim = { active: false, progress: 0, duration: 3 };
+
+// 小女孩互动动画
+let girlAnim = {
+  active: false, type: '', progress: 0, duration: 0,
+  girlX: 150, girlY: GIRL_GY,
+  catX: 300, catY: 384,
+  catLiftY: 0,
+};
+
+const anim = {
+  frame: 0, breathPhase: 0, breathAmp: 4,
+  blinkTimer: 0, blinkInterval: 3500, isBlinking: false, blinkDuration: 150,
+  tailAngle: 0, tailVel: 0, tailTarget: 0,
+  whiskerTwitch: { left: 0, right: 0, timer: 0 },
+  eatMotion: 0, playBounce: 0,
+  zzzPhase: 0, droolY: 0,
+  expression: 'happy', isAngry: false, angryTimer: 0,
+};
+
+// ==================== 本地存储 ====================
+function loadState() {
+  try {
+    const s = JSON.parse(localStorage.getItem(STORAGE_KEY));
+    if (s) {
+      const elapsed = (Date.now() - s.lastUpdate) / 1000;
+      s.hunger = Math.max(0, s.hunger - Math.floor(elapsed / 60));
+      s.happiness = Math.max(0, s.happiness - Math.floor(elapsed / 120));
+      s.energy = Math.min(100, s.energy + Math.floor(elapsed / 300));
+      return s;
+    }
+  } catch (e) {}
+  return { ...DEFAULT_STATE, lastUpdate: Date.now() };
+}
+function saveState() { state.lastUpdate = Date.now(); state.catPosition = catPosition; localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+
+// ==================== 语音系统 ====================
+const PHRASES = {
+  greeting: ['你好呀！我是{N}~','喵~今天想和我玩什么？','你好你好！快来陪我玩！','喵呜~见到你真开心！','你好呀！我等你好久啦！'],
+  feeding: ['好吃好吃！再来一条鱼！','喵~这个鱼真香！',' yummy！我最爱吃鱼了！','肚子好饱，谢谢你！','咔嚓咔嚓，真好吃！','喵呜~太好吃了！','这条鱼真鲜美！'],
+  playing: ['毛线球好好玩！抓到了！','喵哈哈~我抓到你了！','再来再来！还没玩够！','嘻嘻，好好玩呀！','我是最厉害的小猫咪！','喵~这个游戏真有趣！','左抓抓右抓抓，抓住啦！'],
+  sleeping_start: ['呼...好困啊...晚安...','喵~我要睡觉了，别吵我哦...','zzz...让我睡一会儿...','好困好困...呼呼...'],
+  sleeping_wake: ['喵~睡得好香！精力满满！','呼...做了个美梦呢！','喵呜~休息好了！再来玩！','睡得真舒服~精神百倍！'],
+  petting: ['咕噜咕噜~好舒服~','喵~最喜欢被摸了！','呼噜呼噜...再摸摸这里~','好温暖...真舒服呀！','喵呜~你的手好温柔！','最喜欢你了！咕噜咕噜~'],
+  petting_inside: ['呼噜呼噜...床好舒服...','喵~被窝里好温暖...','zzz...再摸摸...','好舒服...不想起来了...'],
+  going_inside: ['我要回房间睡觉啦~晚安！','好困...回房子休息一下...','喵~外面冷了，进去睡...','我的小床等我啦！'],
+  going_outside: ['睡好啦！出来玩！','喵！精力满满！','外面好新鲜！','呼呼~我要出去玩！'],
+  hungry: ['我饿了，要吃好吃的！','喵...肚子咕咕叫了，好饿...','我饿得走不动了，快给我吃的！','呜呜...想吃好吃的...','肚子空空如也，救命啊...'],
+  tired: ['我困了，要回家睡觉...','喵...眼睛都睁不开了，好困...','好困好困，让我回去睡觉吧...','zzz...撑不住了，要睡觉了...'],
+  angry: ['喵！你干嘛！抓你！','嗷呜！别碰我爪子！','哼！我生气了！挠你！','讨厌！看我的猫爪！','嗷！我的爪子不是随便摸的！'],
+  chasing: ['喵！抓到你了！','哈哈，我追上啦！','跑得好快！再来一次！','喵呜~好好玩！','我是最快的猫咪！'],
+  hugging: ['咕噜咕噜~好温暖~','喵~抱抱好舒服！','最喜欢被抱起来了~','好开心呀~','呼噜呼噜~'],
+  idle_happy: ['今天心情真好！','喵~天气真好呀！','啦啦啦~好开心！','我是一只快乐的小猫咪！','嘿嘿~感觉棒极了！'],
+  idle_normal: ['喵~在发呆呢...','今天过得怎么样？','喵呜~好无聊呀...','嗯...在想什么事情呢...','喵~看看窗外~'],
+  idle_sad: ['喵...有点难过...','呜呜...心情不太好...','好想有人陪陪我...','喵...不太开心...'],
+};
+
+class VoiceManager {
+  constructor() { this.isSpeaking = false; this.lastSpeakTime = 0; this.minInterval = 10000; this.used = {}; }
+  getMoodParams() {
+    const avg = (state.hunger + state.happiness + state.energy) / 3;
+    if (avg > 70) return { rate: 1.3, pitch: 1.6, vol: 1.0 };
+    if (avg > 40) return { rate: 1.1, pitch: 1.4, vol: 0.9 };
+    return { rate: 0.85, pitch: 1.0, vol: 0.7 };
+  }
+  speak(text) {
+    if (this.isSpeaking || !text) return Promise.resolve();
+    this.isSpeaking = true;
+    return new Promise((resolve) => {
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = 'zh-CN';
+      const voices = speechSynthesis.getVoices();
+      const zh = voices.find(v => v.lang.startsWith('zh'));
+      if (zh) u.voice = zh;
+      const m = this.getMoodParams();
+      u.rate = m.rate; u.pitch = m.pitch; u.volume = m.vol;
+      u.onend = () => { this.isSpeaking = false; resolve(); };
+      u.onerror = () => { this.isSpeaking = false; resolve(); };
+      speechSynthesis.speak(u);
+    });
+  }
+  pick(cat) {
+    const pool = PHRASES[cat]; if (!pool) return '';
+    const used = this.used[cat] || [];
+    const avail = pool.filter(p => !used.includes(p));
+    const p = (avail.length ? avail : pool)[Math.floor(Math.random() * (avail.length ? avail.length : pool.length))];
+    this.used[cat] = [...used, p].slice(-3);
+    return p.replace('{N}', state.name);
+  }
+  action(cat) { const text = this.pick(cat); setSpeech(text); this.speak(text); this.lastSpeakTime = Date.now(); }
+}
+const voice = new VoiceManager();
+
+function speakGirl(text) {
+  if (!text) return;
+  setSpeech('小女孩：' + text);
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = 'zh-CN'; u.pitch = 1.8; u.rate = 1.2; u.volume = 0.9;
+  const voices = speechSynthesis.getVoices();
+  const zh = voices.find(v => v.lang.startsWith('zh'));
+  if (zh) u.voice = zh;
+  speechSynthesis.speak(u);
+}
+
+function checkAutoVoice() {
+  const now = Date.now();
+  if (now - voice.lastSpeakTime < voice.minInterval) return;
+  const hungryLevel = Math.max(0, 70 - state.hunger);
+  const tiredLevel = Math.max(0, 50 - state.energy);
+  if (hungryLevel > 0 && tiredLevel > 0) {
+    voice.action(tiredLevel > hungryLevel ? 'tired' : 'hungry');
+  } else if (hungryLevel > 0 && catPosition === 'outside') {
+    voice.action('hungry');
+  } else if (tiredLevel > 0 && catPosition === 'outside') {
+    voice.action('tired');
+  } else if (state.happiness < 15) {
+    voice.action('idle_sad');
+  } else {
+    const avg = (state.hunger + state.happiness + state.energy) / 3;
+    if (Math.random() < 0.4) { voice.action(avg > 70 ? 'idle_happy' : avg > 40 ? 'idle_normal' : 'idle_sad'); }
+  }
+}
+
+// ==================== Canvas 渲染 ====================
+const canvas = document.getElementById('catCanvas');
+const ctx = canvas.getContext('2d');
+const W = 600, H = 480;
+
+// 辅助：圆角矩形
+function roundRect(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+  ctx.fill();
+}
+
+function drawOutsideScene() {
+  const grad = ctx.createLinearGradient(0, 0, 0, H);
+  grad.addColorStop(0, '#0d0520');
+  grad.addColorStop(0.6, '#1a0a3e');
+  grad.addColorStop(1, '#2d1b69');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, W, H);
+
+  for (let i = 0; i < 25; i++) {
+    const sx = 10 + (i * 47) % 560, sy = 5 + (i * 31) % 120;
+    const twinkle = 0.3 + Math.sin(anim.frame * 0.02 + i * 1.7) * 0.3;
+    ctx.globalAlpha = twinkle; ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.arc(sx, sy, 1.5, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  ctx.fillStyle = '#ffe66d';
+  ctx.shadowColor = '#ffe66d'; ctx.shadowBlur = 20;
+  ctx.beginPath(); ctx.arc(80, 70, 30, 0, Math.PI * 2); ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = '#0d0520';
+  ctx.beginPath(); ctx.arc(90, 64, 24, 0, Math.PI * 2); ctx.fill();
+
+  const grassGrad = ctx.createLinearGradient(0, GROUND_Y, 0, H);
+  grassGrad.addColorStop(0, '#1a4a15');
+  grassGrad.addColorStop(0.5, '#2d6b27');
+  grassGrad.addColorStop(1, '#3a8a33');
+  ctx.fillStyle = grassGrad;
+  ctx.fillRect(0, GROUND_Y, W, H - GROUND_Y);
+
+  for (let x = 0; x < W; x += 6) {
+    const h = 6 + Math.sin(x * 0.3 + anim.frame * 0.02) * 3;
+    ctx.fillStyle = `rgba(60, ${140 + Math.random()*30}, 50, 0.7)`;
+    ctx.fillRect(x, GROUND_Y - h, 2, h);
+  }
+
+  drawHouseExterior(440, GROUND_Y);
+}
+
+function drawHouseExterior(baseX, baseY) {
+  ctx.shadowColor = 'rgba(0,0,0,0.4)'; ctx.shadowBlur = 12; ctx.shadowOffsetY = 5;
+  ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+
+  const wallGrad = ctx.createLinearGradient(baseX - 55, baseY - 110, baseX + 55, baseY);
+  wallGrad.addColorStop(0, '#f5e6c8');
+  wallGrad.addColorStop(0.5, '#f5deb3');
+  wallGrad.addColorStop(1, '#d4b896');
+  ctx.fillStyle = wallGrad;
+  ctx.fillRect(baseX - 55, baseY - 110, 110, 110);
+
+  ctx.strokeStyle = 'rgba(160,130,90,0.3)'; ctx.lineWidth = 0.5;
+  for (let row = 0; row < 8; row++) {
+    const y = baseY - 105 + row * 14;
+    ctx.beginPath(); ctx.moveTo(baseX - 52, y); ctx.lineTo(baseX + 52, y); ctx.stroke();
+    const off = row % 2 === 0 ? 0 : 12;
+    for (let x = baseX - 50 + off; x < baseX + 50; x += 24) {
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + 14); ctx.stroke();
+    }
+  }
+
+  ctx.shadowColor = 'rgba(0,0,0,0.3)'; ctx.shadowBlur = 8;
+  const roofGrad = ctx.createLinearGradient(baseX, baseY - 160, baseX, baseY - 110);
+  roofGrad.addColorStop(0, '#e74c3c');
+  roofGrad.addColorStop(0.5, '#c0392b');
+  roofGrad.addColorStop(1, '#96281b');
+  ctx.fillStyle = roofGrad;
+  ctx.beginPath();
+  ctx.moveTo(baseX - 65, baseY - 110);
+  ctx.lineTo(baseX, baseY - 160);
+  ctx.lineTo(baseX + 65, baseY - 110);
+  ctx.closePath();
+  ctx.fill();
+  ctx.shadowBlur = 0;
+
+  ctx.strokeStyle = 'rgba(0,0,0,0.15)'; ctx.lineWidth = 1;
+  for (let row = 0; row < 4; row++) {
+    const y = baseY - 115 - row * 10;
+    const halfW = 25 + row * 12;
+    ctx.beginPath(); ctx.moveTo(baseX - halfW, y); ctx.lineTo(baseX + halfW, y); ctx.stroke();
+  }
+
+  ctx.fillStyle = '#6b3a1f';
+  ctx.beginPath();
+  ctx.moveTo(baseX - 16, baseY);
+  ctx.lineTo(baseX - 16, baseY - 55);
+  ctx.arc(baseX, baseY - 55, 16, Math.PI, 0);
+  ctx.lineTo(baseX + 16, baseY);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = '#8B6914'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.fillStyle = '#f5c542';
+  ctx.shadowColor = '#f5c542'; ctx.shadowBlur = 4;
+  ctx.beginPath(); ctx.arc(baseX + 7, baseY - 28, 3, 0, Math.PI * 2); ctx.fill();
+  ctx.shadowBlur = 0;
+
+  drawWindow(baseX - 35, baseY - 95);
+  drawWindow(baseX + 15, baseY - 95);
+
+  ctx.fillStyle = '#888';
+  ctx.fillRect(baseX + 28, baseY - 152, 16, 42);
+  ctx.fillStyle = '#666';
+  ctx.fillRect(baseX + 25, baseY - 156, 22, 8);
+  for (let i = 0; i < 3; i++) {
+    const smokeY = baseY - 160 - i * 12 - Math.sin(anim.frame * 0.02 + i) * 5;
+    const smokeX = baseX + 33 + Math.sin(anim.frame * 0.015 + i * 2) * 8;
+    const alpha = 0.3 - i * 0.1;
+    ctx.fillStyle = `rgba(200, 200, 200, ${alpha})`;
+    ctx.beginPath(); ctx.arc(smokeX, smokeY, 5 + i * 3, 0, Math.PI * 2); ctx.fill();
+  }
+}
+
+function drawWindow(wx, wy) {
+  ctx.fillStyle = '#87ceeb';
+  ctx.fillRect(wx - 14, wy - 12, 28, 24);
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(wx, wy - 12); ctx.lineTo(wx, wy + 12); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(wx - 14, wy); ctx.lineTo(wx + 14, wy); ctx.stroke();
+  ctx.fillStyle = '#d4b896';
+  ctx.fillRect(wx - 18, wy + 12, 36, 4);
+  ctx.fillStyle = 'rgba(255, 150, 150, 0.3)';
+  ctx.fillRect(wx - 14, wy - 12, 6, 24);
+  ctx.fillRect(wx + 8, wy - 12, 6, 24);
+}
+
+function drawInsideScene(isAwake) {
+  // 天亮时房间更亮，有早晨的阳光
+  const morningAlpha = isAwake ? 0.15 : 0;
+  const wallGrad = ctx.createLinearGradient(0, 0, 0, H - 70);
+  wallGrad.addColorStop(0, '#fff8e8');
+  wallGrad.addColorStop(0.5, '#f5e6d0');
+  wallGrad.addColorStop(1, '#eddcb8');
+  ctx.fillStyle = wallGrad;
+  ctx.fillRect(0, 0, W, H - 70);
+
+  // 早晨阳光从窗户洒进来
+  if (isAwake) {
+    ctx.save();
+    ctx.globalAlpha = morningAlpha;
+    const sunGrad = ctx.createRadialGradient(475, 70, 10, 475, 200, 300);
+    sunGrad.addColorStop(0, '#fff9c4');
+    sunGrad.addColorStop(1, 'rgba(255,249,196,0)');
+    ctx.fillStyle = sunGrad;
+    ctx.fillRect(400, 40, 160, 300);
+    ctx.restore();
+  }
+
+  ctx.strokeStyle = 'rgba(200,170,130,0.2)'; ctx.lineWidth = 1;
+  for (let x = 0; x < W; x += 25) {
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H - 70); ctx.stroke();
+  }
+
+  const floorGrad = ctx.createLinearGradient(0, H - 70, 0, H);
+  floorGrad.addColorStop(0, '#b08850');
+  floorGrad.addColorStop(1, '#8a6030');
+  ctx.fillStyle = floorGrad;
+  ctx.fillRect(0, H - 70, W, 70);
+  ctx.strokeStyle = 'rgba(100,60,20,0.3)'; ctx.lineWidth = 0.5;
+  for (let y = H - 70; y < H; y += 14) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+  }
+
+  ctx.fillStyle = '#8B6914';
+  ctx.fillRect(0, H - 72, W, 4);
+
+  ctx.fillStyle = '#fff';
+  ctx.shadowColor = 'rgba(0,0,0,0.2)'; ctx.shadowBlur = 6;
+  ctx.beginPath(); ctx.arc(100, 70, 36, 0, Math.PI * 2); ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.strokeStyle = '#333'; ctx.lineWidth = 2; ctx.stroke();
+  const ha = anim.frame * 0.005;
+  ctx.beginPath(); ctx.moveTo(100, 70); ctx.lineTo(100 + Math.sin(ha) * 20, 70 - Math.cos(ha) * 20); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(100, 70); ctx.lineTo(100 + Math.sin(ha * 12) * 26, 70 - Math.cos(ha * 12) * 26); ctx.stroke();
+
+  // 窗户（起床后显示白天太阳）
+  if (isAwake) {
+    // 白天天空
+    ctx.fillStyle = '#87ceeb';
+    ctx.fillRect(430, 40, 80, 60);
+    ctx.strokeStyle = '#8B6914'; ctx.lineWidth = 4; ctx.strokeRect(430, 40, 80, 60);
+    ctx.fillStyle = '#f5c542';
+    ctx.beginPath(); ctx.arc(470, 60, 12, 0, Math.PI * 2); ctx.fill();
+    // 云朵
+    ctx.fillStyle = 'rgba(255,255,255,0.8)';
+    ctx.beginPath(); ctx.arc(455, 75, 8, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(470, 72, 10, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(485, 76, 7, 0, Math.PI * 2); ctx.fill();
+  } else {
+    // 夜晚
+    ctx.fillStyle = '#87ceeb';
+    ctx.fillRect(430, 40, 80, 60);
+    ctx.strokeStyle = '#8B6914'; ctx.lineWidth = 4; ctx.strokeRect(430, 40, 80, 60);
+    ctx.fillStyle = '#2d5a27';
+    ctx.fillRect(430, 78, 80, 22);
+    ctx.fillStyle = '#f5c542';
+    ctx.beginPath(); ctx.arc(475, 54, 10, 0, Math.PI * 2); ctx.fill();
+  }
+
+  ctx.shadowColor = 'rgba(0,0,0,0.3)'; ctx.shadowBlur = 8; ctx.shadowOffsetY = 4;
+  ctx.fillStyle = '#c0392b';
+  ctx.beginPath(); ctx.ellipse(120, H - 82, 90, 26, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+  ctx.fillStyle = '#e74c3c';
+  ctx.beginPath(); ctx.ellipse(120, H - 84, 78, 20, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#ffb6c1';
+  ctx.beginPath(); ctx.ellipse(120, H - 86, 54, 13, 0, 0, Math.PI * 2); ctx.fill();
+
+  ctx.fillStyle = '#1a0a3e';
+  ctx.fillRect(420, 100, 110, 110);
+  ctx.strokeStyle = '#8B6914'; ctx.lineWidth = 4; ctx.strokeRect(420, 100, 110, 110);
+  ctx.beginPath(); ctx.moveTo(475, 100); ctx.lineTo(475, 210); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(420, 155); ctx.lineTo(530, 155); ctx.stroke();
+  for (let i = 0; i < 8; i++) {
+    const sx = 428 + (i * 24) % 80, sy = 108 + (i * 18) % 80;
+    const twinkle = 0.3 + Math.sin(anim.frame * 0.03 + i) * 0.3;
+    ctx.globalAlpha = twinkle; ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.arc(sx, sy, 1.5, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = '#ffe66d';
+  ctx.beginPath(); ctx.arc(490, 120, 12, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#1a0a3e';
+  ctx.beginPath(); ctx.arc(494, 116, 9, 0, Math.PI * 2); ctx.fill();
+
+  // 沙发（中侧偏左，靠墙）
+  const sofaX = 280, sofaY = H - 70;
+  // 沙发投影
+  ctx.fillStyle = 'rgba(0,0,0,0.12)';
+  ctx.beginPath(); ctx.ellipse(sofaX, sofaY + 4, 65, 6, 0, 0, Math.PI * 2); ctx.fill();
+  // 沙发靠背
+  const sofaBackGrad = ctx.createLinearGradient(sofaX - 55, sofaY - 40, sofaX + 55, sofaY - 10);
+  sofaBackGrad.addColorStop(0, '#5d8a6e');
+  sofaBackGrad.addColorStop(1, '#4a7a5c');
+  ctx.fillStyle = sofaBackGrad;
+  roundRect(sofaX - 55, sofaY - 40, 110, 30, 6);
+  // 沙发坐垫
+  const cushionGrad = ctx.createLinearGradient(sofaX - 50, sofaY - 12, sofaX - 50, sofaY + 2);
+  cushionGrad.addColorStop(0, '#6baa7e');
+  cushionGrad.addColorStop(1, '#5a996e');
+  ctx.fillStyle = cushionGrad;
+  roundRect(sofaX - 50, sofaY - 12, 46, 16, 4);
+  roundRect(sofaX + 4, sofaY - 12, 46, 16, 4);
+  // 沙发扶手
+  ctx.fillStyle = '#4a7a5c';
+  roundRect(sofaX - 60, sofaY - 28, 12, 30, 4);
+  roundRect(sofaX + 48, sofaY - 28, 12, 30, 4);
+  // 沙发腿
+  ctx.fillStyle = '#5c3a1e';
+  ctx.fillRect(sofaX - 52, sofaY, 6, 8);
+  ctx.fillRect(sofaX + 46, sofaY, 6, 8);
+  // 小抱枕
+  ctx.fillStyle = '#f5c542';
+  ctx.beginPath(); ctx.ellipse(sofaX - 25, sofaY - 22, 10, 8, -0.2, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#e8a84c';
+  ctx.beginPath(); ctx.ellipse(sofaX + 25, sofaY - 22, 10, 8, 0.2, 0, Math.PI * 2); ctx.fill();
+
+  // 电视（墙上，沙发上方）
+  const tvX = 300, tvY = 120;
+  // 电视柜
+  ctx.fillStyle = '#6b3a1f';
+  roundRect(tvX - 40, tvY + 55, 80, 15, 3);
+  ctx.fillStyle = '#5c3018';
+  ctx.fillRect(tvX - 30, tvY + 55, 8, 15);
+  ctx.fillRect(tvX + 22, tvY + 55, 8, 15);
+  // 电视支架
+  ctx.fillStyle = '#888';
+  ctx.fillRect(tvX - 3, tvY + 40, 6, 18);
+  // 电视底座
+  ctx.fillStyle = '#666';
+  ctx.fillRect(tvX - 12, tvY + 36, 24, 6);
+  // 电视屏幕（黑色边框）
+  ctx.fillStyle = '#222';
+  roundRect(tvX - 35, tvY - 22, 70, 60, 4);
+  // 屏幕
+  const screenGrad = ctx.createLinearGradient(tvX - 30, tvY - 18, tvX + 30, tvY + 34);
+  screenGrad.addColorStop(0, '#1a237e');
+  screenGrad.addColorStop(0.5, '#0d47a1');
+  screenGrad.addColorStop(1, '#01579b');
+  ctx.fillStyle = screenGrad;
+  roundRect(tvX - 30, tvY - 18, 60, 52, 2);
+  // 屏幕内容 - 小动画（播放中的节目）
+  const tvFlicker = Math.sin(anim.frame * 0.08) * 0.1 + 0.15;
+  ctx.fillStyle = `rgba(255, 255, 255, ${tvFlicker})`;
+  ctx.fillRect(tvX - 28, tvY - 16, 56, 48);
+  // 屏幕上的彩色条纹
+  const stripePhase = (anim.frame * 0.03) % 1;
+  for (let i = 0; i < 3; i++) {
+    const sy = tvY - 14 + ((stripePhase + i * 0.33) % 1) * 44;
+    ctx.fillStyle = `rgba(${100 + i * 60}, ${200 - i * 40}, ${255 - i * 80}, 0.3)`;
+    ctx.fillRect(tvX - 26, sy, 52, 6);
+  }
+  // 电源指示灯
+  ctx.fillStyle = '#f44336';
+  ctx.beginPath(); ctx.arc(tvX + 28, tvY + 34, 2, 0, Math.PI * 2); ctx.fill();
+
+  // 小女孩的床（右侧）
+  const bedX = 400, bedY = H - 70;
+  // 床腿
+  ctx.fillStyle = '#6b3a1f';
+  ctx.fillRect(bedX - 55, bedY - 15, 8, 20);
+  ctx.fillRect(bedX + 55, bedY - 15, 8, 20);
+  // 床板
+  ctx.fillStyle = '#8B4513';
+  ctx.fillRect(bedX - 60, bedY - 22, 130, 10);
+  // 床垫
+  ctx.fillStyle = '#fff5e6';
+  ctx.fillRect(bedX - 55, bedY - 35, 120, 16);
+  // 被子
+  const blanketGrad = ctx.createLinearGradient(bedX - 50, bedY - 35, bedX - 50, bedY - 18);
+  blanketGrad.addColorStop(0, '#90caf9');
+  blanketGrad.addColorStop(1, '#64b5f6');
+  ctx.fillStyle = blanketGrad;
+  ctx.fillRect(bedX - 55, bedY - 35, 120, 18);
+  // 枕头
+  ctx.fillStyle = '#fff';
+  ctx.beginPath(); ctx.ellipse(bedX - 35, bedY - 33, 20, 7, 0, 0, Math.PI * 2); ctx.fill();
+  // 床头板
+  ctx.fillStyle = '#a0784c';
+  ctx.fillRect(bedX - 60, bedY - 55, 8, 45);
+  ctx.fillRect(bedX + 60, bedY - 55, 8, 45);
+  ctx.fillRect(bedX - 62, bedY - 58, 132, 8);
+}
+
+// ==================== 小女孩绘制 ====================
+function drawGirl(gx, gy, expression, animProgress) {
+  ctx.save();
+  ctx.translate(gx, gy);
+  ctx.scale(GIRL_SCALE, GIRL_SCALE);
+
+  const breathe = Math.sin(anim.frame * 0.03) * 2;
+
+  // 地面投影
+  ctx.fillStyle = 'rgba(0,0,0,0.12)';
+  ctx.beginPath(); ctx.ellipse(0, 2, 22, 5, 0, 0, Math.PI * 2); ctx.fill();
+
+  // 腿和脚
+  const legSpread = expression === 'running' ? Math.sin(anim.frame * 0.2) * 8 : 0;
+  ctx.fillStyle = '#fdd'; // 腿
+  ctx.fillRect(-8, -18, 6, 20);
+  ctx.fillRect(2, -18, 6, 20);
+  // 鞋子
+  ctx.fillStyle = '#e74c3c';
+  ctx.beginPath(); ctx.ellipse(-5 + legSpread * 0.3, 4, 6, 3, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(5 - legSpread * 0.3, 4, 6, 3, 0, 0, Math.PI * 2); ctx.fill();
+
+  // 身体（连衣裙）
+  const dressGrad = ctx.createLinearGradient(0, -45 + breathe, 0, -15);
+  dressGrad.addColorStop(0, '#ff6b9d');
+  dressGrad.addColorStop(1, '#ff4081');
+  ctx.fillStyle = dressGrad;
+  ctx.beginPath();
+  ctx.moveTo(-14, -18);
+  ctx.quadraticCurveTo(-16, -30 + breathe, -10, -42 + breathe);
+  ctx.lineTo(10, -42 + breathe);
+  ctx.quadraticCurveTo(16, -30 + breathe, 14, -18);
+  ctx.closePath();
+  ctx.fill();
+
+  // 裙子褶边
+  ctx.strokeStyle = 'rgba(255,255,255,0.3)'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(-13, -18); ctx.quadraticCurveTo(0, -14, 13, -18); ctx.stroke();
+
+  // 手臂
+  const armSwing = expression === 'running' ? Math.sin(anim.frame * 0.2) * 0.4 : 0;
+  const armHug = expression === 'hugging' ? -1.2 : 0;
+  for (let side of [-1, 1]) {
+    ctx.save();
+    ctx.translate(side * 12, -38 + breathe);
+    ctx.rotate(side * (armSwing + armHug));
+    ctx.fillStyle = '#fdd';
+    ctx.fillRect(-2, 0, 4, 22);
+    // 手
+    ctx.beginPath(); ctx.arc(0, 24, 3, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
+  // 头部
+  const hx = 0, hy = -58 + breathe;
+  ctx.fillStyle = '#fdd';
+  ctx.beginPath(); ctx.arc(hx, hy, 20, 0, Math.PI * 2); ctx.fill();
+
+  // 头发（棕色短发）
+  ctx.fillStyle = '#8B4513';
+  ctx.beginPath(); ctx.arc(hx, hy - 4, 22, Math.PI, 2 * Math.PI); ctx.fill();
+  // 刘海
+  ctx.beginPath();
+  ctx.moveTo(hx - 18, hy - 2);
+  ctx.quadraticCurveTo(hx - 10, hy - 12, hx, hy - 10);
+  ctx.quadraticCurveTo(hx + 10, hy - 12, hx + 18, hy - 2);
+  ctx.lineTo(hx + 20, hy + 2);
+  ctx.quadraticCurveTo(hx + 14, hy - 6, hx, hy - 6);
+  ctx.quadraticCurveTo(hx - 14, hy - 6, hx - 20, hy + 2);
+  ctx.closePath(); ctx.fill();
+  // 两侧头发
+  ctx.fillRect(hx - 22, hy - 4, 5, 18);
+  ctx.fillRect(hx + 17, hy - 4, 5, 18);
+  // 头发飘动
+  if (expression === 'running') {
+    ctx.beginPath();
+    ctx.moveTo(hx - 20, hy - 2);
+    ctx.quadraticCurveTo(hx - 30, hy + 5 + Math.sin(anim.frame * 0.15) * 5, hx - 28, hy + 18);
+    ctx.lineWidth = 4; ctx.strokeStyle = '#8B4513'; ctx.lineCap = 'round'; ctx.stroke();
+  }
+
+  // 眼睛
+  if (expression === 'hugging' || expression === 'sleeping') {
+    // 开心/睡觉闭眼
+    ctx.strokeStyle = '#333'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(hx - 7, hy + 2, 4, 0.1 * Math.PI, 0.9 * Math.PI); ctx.stroke();
+    ctx.beginPath(); ctx.arc(hx + 7, hy + 2, 4, 0.1 * Math.PI, 0.9 * Math.PI); ctx.stroke();
+  } else {
+    ctx.fillStyle = '#333';
+    ctx.beginPath(); ctx.arc(hx - 7, hy + 2, 4, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(hx + 7, hy + 2, 4, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.arc(hx - 5, hy, 1.5, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(hx + 9, hy, 1.5, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // 嘴巴
+  ctx.fillStyle = '#e57373';
+  if (expression === 'hugging' || expression === 'happy') {
+    ctx.beginPath(); ctx.arc(hx, hy + 9, 4, 0, Math.PI); ctx.fill();
+  } else if (expression === 'running') {
+    ctx.beginPath(); ctx.arc(hx, hy + 8, 3, 0, Math.PI * 2); ctx.fill();
+  } else {
+    ctx.beginPath(); ctx.arc(hx, hy + 8, 2, 0, Math.PI); ctx.fill();
+  }
+
+  // 腮红
+  ctx.fillStyle = 'rgba(255, 150, 150, 0.3)';
+  ctx.beginPath(); ctx.arc(hx - 13, hy + 7, 5, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(hx + 13, hy + 7, 5, 0, Math.PI * 2); ctx.fill();
+
+  ctx.restore();
+}
+
+// 小女孩躺着睡觉
+function drawSleepingGirl(bx, by, scale) {
+  ctx.save();
+  ctx.translate(bx, by);
+  ctx.scale(scale, scale);
+
+  // 地面投影
+  ctx.fillStyle = 'rgba(0,0,0,0.1)';
+  ctx.beginPath(); ctx.ellipse(0, 8, 35, 6, 0, 0, Math.PI * 2); ctx.fill();
+
+  const breath = Math.sin(anim.frame * 0.03) * 1.5;
+
+  // 身体（横躺）
+  const dressGrad = ctx.createLinearGradient(-30, 0, 30, 0);
+  dressGrad.addColorStop(0, '#ff6b9d');
+  dressGrad.addColorStop(1, '#ff4081');
+  ctx.fillStyle = dressGrad;
+  ctx.beginPath();
+  ctx.moveTo(-35, breath);
+  ctx.quadraticCurveTo(-40, breath - 10, -30, breath - 12);
+  ctx.lineTo(15, breath - 12);
+  ctx.quadraticCurveTo(25, breath - 10, 20, breath);
+  ctx.closePath();
+  ctx.fill();
+
+  // 裙子褶边
+  ctx.strokeStyle = 'rgba(255,255,255,0.3)'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(-30, breath - 1); ctx.quadraticCurveTo(-5, -5, 18, breath - 1); ctx.stroke();
+
+  // 腿（横躺伸出）
+  ctx.fillStyle = '#fdd';
+  ctx.fillRect(18, breath - 4, 22, 5);
+  ctx.fillRect(18, breath + 1, 22, 5);
+  // 鞋子
+  ctx.fillStyle = '#e74c3c';
+  ctx.beginPath(); ctx.ellipse(40, breath - 1, 3, 4, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(40, breath + 4, 3, 4, 0, 0, Math.PI * 2); ctx.fill();
+
+  // 手臂（放在身边）
+  ctx.fillStyle = '#fdd';
+  ctx.fillRect(-20, breath + 3, 25, 5);
+  ctx.beginPath(); ctx.arc(6, breath + 5, 3, 0, Math.PI * 2); ctx.fill();
+
+  // 头部
+  const hx = -42, hy = breath - 2;
+  ctx.fillStyle = '#fdd';
+  ctx.beginPath(); ctx.arc(hx, hy, 14, 0, Math.PI * 2); ctx.fill();
+
+  // 头发（散开）
+  ctx.fillStyle = '#8B4513';
+  ctx.beginPath(); ctx.arc(hx, hy - 2, 16, Math.PI, 2 * Math.PI); ctx.fill();
+  ctx.fillRect(hx - 14, hy - 4, 4, 12);
+  ctx.fillRect(hx + 10, hy - 4, 4, 12);
+
+  // 闭眼
+  ctx.strokeStyle = '#333'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.arc(hx - 4, hy + 1, 3, 0.1 * Math.PI, 0.9 * Math.PI); ctx.stroke();
+  ctx.beginPath(); ctx.arc(hx + 5, hy + 1, 3, 0.1 * Math.PI, 0.9 * Math.PI); ctx.stroke();
+
+  // 嘴巴
+  ctx.fillStyle = '#e57373';
+  ctx.beginPath(); ctx.arc(hx + 1, hy + 7, 2.5, 0, Math.PI); ctx.fill();
+
+  // 腮红
+  ctx.fillStyle = 'rgba(255, 150, 150, 0.25)';
+  ctx.beginPath(); ctx.arc(hx - 9, hy + 5, 4, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(hx + 11, hy + 5, 4, 0, Math.PI * 2); ctx.fill();
+
+  ctx.restore();
+}
+
+// ==================== 猫咪绘制 ====================
+function drawCat(overrideX, overrideScale, liftY) {
+  const ox = overrideX !== undefined ? overrideX : CX;
+  const sc = overrideScale !== undefined ? overrideScale : 1;
+  const ly = liftY || 0;
+  ctx.save();
+  ctx.translate(ox, ly);
+  ctx.scale(sc, sc);
+  ctx.translate(-CX, 0);
+
+  ctx.fillStyle = 'rgba(0,0,0,0.15)';
+  ctx.beginPath(); ctx.ellipse(CX, BODY_Y + 48, 52, 7, 0, 0, Math.PI * 2); ctx.fill();
+
+  drawTail(0);
+  const breath = drawBody(0);
+  drawPaws(breath);
+  drawEars(0);
+  drawHead(0);
+  drawCheeks(0);
+  drawEyes(0);
+  drawNose(0);
+  drawMouth(0);
+  drawWhiskers(0);
+  ctx.restore();
+}
+
+function drawBody(offsetY = 0) {
+  const breath = Math.sin(anim.breathPhase) * anim.breathAmp;
+  const by = BODY_Y + breath + offsetY;
+
+  ctx.fillStyle = 'rgba(0,0,0,0.1)';
+  ctx.beginPath(); ctx.ellipse(CX + 2, by + 4, 48, 24, 0, 0, Math.PI * 2); ctx.fill();
+
+  const bodyGrad = ctx.createRadialGradient(CX - 5, by - 15, 8, CX, by, 55);
+  bodyGrad.addColorStop(0, '#ffcc80');
+  bodyGrad.addColorStop(0.3, '#ffb74d');
+  bodyGrad.addColorStop(0.6, '#ff9800');
+  bodyGrad.addColorStop(1, '#d4750e');
+  ctx.fillStyle = bodyGrad;
+  ctx.beginPath(); ctx.ellipse(CX, by, 48, 26, 0, 0, Math.PI * 2); ctx.fill();
+
+  ctx.fillStyle = 'rgba(255,255,255,0.15)';
+  ctx.beginPath(); ctx.ellipse(CX - 8, by - 15, 28, 9, -0.1, 0, Math.PI * 2); ctx.fill();
+
+  const bellyGrad = ctx.createRadialGradient(CX, by + 6, 5, CX, by + 8, 30);
+  bellyGrad.addColorStop(0, '#fff');
+  bellyGrad.addColorStop(0.6, '#fff5e6');
+  bellyGrad.addColorStop(1, '#ffe0b3');
+  ctx.fillStyle = bellyGrad;
+  ctx.beginPath(); ctx.ellipse(CX, by + 8, 28, 14, 0, 0, Math.PI * 2); ctx.fill();
+
+  ctx.strokeStyle = 'rgba(210, 70, 0, 0.2)';
+  ctx.lineWidth = 2;
+  for (let i = 0; i < 3; i++) {
+    ctx.beginPath();
+    ctx.moveTo(CX - 14 + i * 14, by - 13);
+    ctx.quadraticCurveTo(CX - 9 + i * 14, by - 4, CX - 14 + i * 14, by + 4);
+    ctx.stroke();
+  }
+  return breath;
+}
+
+function drawPaws(breathOffset = 0) {
+  const by = BODY_Y + breathOffset;
+
+  if (anim.isAngry) {
+    const clawAngle = Math.sin(anim.frame * 0.15) * 0.3;
+    for (let side of [-1, 1]) {
+      const px = CX + side * 35;
+      const py = by - 5;
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(side * (-0.5 + clawAngle * side));
+      const clawGrad = ctx.createRadialGradient(0, 0, 3, 0, 0, 14);
+      clawGrad.addColorStop(0, '#fff');
+      clawGrad.addColorStop(1, '#ffb74d');
+      ctx.fillStyle = clawGrad;
+      ctx.beginPath(); ctx.ellipse(0, 0, 14, 10, -0.3 * side, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#fff';
+      for (let t = -1; t <= 1; t++) {
+        ctx.beginPath();
+        ctx.moveTo(t * 6 - 2, -8);
+        ctx.lineTo(t * 6, -18);
+        ctx.lineTo(t * 6 + 2, -8);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+    return;
+  }
+
+  ctx.fillStyle = 'rgba(0,0,0,0.1)';
+  ctx.beginPath(); ctx.ellipse(CX - 28, by + 26, 12, 4, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(CX + 28, by + 26, 12, 4, 0, 0, Math.PI * 2); ctx.fill();
+
+  const pawGrad = ctx.createRadialGradient(CX - 28, by + 22, 3, CX - 28, by + 24, 12);
+  pawGrad.addColorStop(0, '#fff');
+  pawGrad.addColorStop(1, '#ffe0b3');
+  ctx.fillStyle = pawGrad;
+  ctx.beginPath(); ctx.ellipse(CX - 28, by + 24, 12, 7, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = pawGrad;
+  ctx.beginPath(); ctx.ellipse(CX + 28, by + 24, 12, 7, 0, 0, Math.PI * 2); ctx.fill();
+
+  ctx.fillStyle = '#ffb6c1';
+  for (let px of [-28, 28]) {
+    ctx.beginPath(); ctx.arc(CX + px, by + 26, 2, 0, Math.PI * 2); ctx.fill();
+    for (let tx = -3; tx <= 3; tx += 3) {
+      ctx.beginPath(); ctx.arc(CX + px + tx, by + 24, 1.5, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+}
+
+function drawTail(offsetY = 0) {
+  const baseX = CX + 42, baseY = BODY_Y + offsetY;
+  const tipX = baseX + 48 * Math.cos(anim.tailAngle);
+  const tipY = baseY - 33 * Math.sin(anim.tailAngle);
+  const ctrlX = baseX + 26 * Math.cos(anim.tailAngle - 0.3);
+  const ctrlY = baseY - 16 * Math.sin(anim.tailAngle - 0.3);
+
+  ctx.shadowColor = 'rgba(255,152,0,0.3)'; ctx.shadowBlur = 6;
+  const grad = ctx.createLinearGradient(baseX, baseY, tipX, tipY);
+  grad.addColorStop(0, '#ff9800');
+  grad.addColorStop(1, '#d4750e');
+  ctx.beginPath();
+  ctx.moveTo(baseX, baseY);
+  ctx.quadraticCurveTo(ctrlX, ctrlY, tipX, tipY);
+  ctx.lineWidth = 10; ctx.strokeStyle = grad; ctx.lineCap = 'round';
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+}
+
+function updateTail(dt) {
+  const targets = { idle: 0.3, eating: 0.8, playing: 1.2, sleepy: 0.1, angry: 1.8, chasing: 1.5, hugging: 0.5 };
+  anim.tailTarget = targets[anim.expression] || 0.3;
+  anim.tailVel += (anim.tailTarget - anim.tailAngle) * 0.04;
+  anim.tailVel *= 0.9;
+  anim.tailAngle += anim.tailVel;
+}
+
+function drawEars(offsetY = 0) {
+  const earTilt = isSleeping ? 0.15 : anim.expression === 'happy' || anim.expression === 'hugging' ? -0.1 : 0;
+  const by = HEAD_Y - 50 + offsetY;
+
+  for (let side of [-1, 1]) {
+    const bx = CX + side * 55;
+    ctx.save();
+    ctx.translate(bx, by);
+    ctx.rotate(side * earTilt);
+
+    ctx.beginPath();
+    ctx.moveTo(0, -36); ctx.lineTo(-17 * side, 8); ctx.lineTo(17 * side, 8);
+    ctx.closePath();
+    const earGrad = ctx.createLinearGradient(0, -36, 0, 8);
+    earGrad.addColorStop(0, '#ffb74d');
+    earGrad.addColorStop(1, '#ff9800');
+    ctx.fillStyle = earGrad; ctx.fill();
+
+    ctx.globalAlpha = 0.7;
+    ctx.beginPath();
+    ctx.moveTo(0, -28); ctx.lineTo(-11 * side, 4); ctx.lineTo(11 * side, 4);
+    ctx.closePath();
+    const innerGrad = ctx.createLinearGradient(0, -28, 0, 4);
+    innerGrad.addColorStop(0, '#ffb6c1');
+    innerGrad.addColorStop(1, '#ff8fa3');
+    ctx.fillStyle = innerGrad; ctx.fill();
+    ctx.globalAlpha = 1;
+
+    ctx.fillStyle = 'rgba(255,255,255,0.5)';
+    ctx.beginPath(); ctx.arc(-3 * side, -30, 3, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(3 * side, -33, 2, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+}
+
+function drawHead(offsetY = 0) {
+  const wobble = currentAction === 'playing' ? Math.sin(anim.frame * 0.1) * 3 : 0;
+  const hx = CX + wobble, hy = HEAD_Y + offsetY;
+
+  ctx.fillStyle = 'rgba(0,0,0,0.1)';
+  ctx.beginPath(); ctx.ellipse(hx + 3, hy + 36, 44, 6, 0, 0, Math.PI * 2); ctx.fill();
+
+  const headGrad = ctx.createRadialGradient(hx - 10, hy - 12, 8, hx, hy, 64);
+  headGrad.addColorStop(0, '#ffe0b2');
+  headGrad.addColorStop(0.3, '#ffd5a0');
+  headGrad.addColorStop(0.6, '#ffb74d');
+  headGrad.addColorStop(1, '#d4750e');
+  ctx.fillStyle = headGrad;
+  ctx.beginPath(); ctx.ellipse(hx, hy, 63, 55, 0, 0, Math.PI * 2); ctx.fill();
+
+  ctx.fillStyle = 'rgba(255,255,255,0.2)';
+  ctx.beginPath(); ctx.ellipse(hx - 14, hy - 21, 33, 11, -0.15, 0, Math.PI * 2); ctx.fill();
+
+  ctx.strokeStyle = 'rgba(210, 70, 0, 0.25)';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.moveTo(hx - 14, hy - 43); ctx.quadraticCurveTo(hx, hy - 36, hx + 14, hy - 43); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(hx - 21, hy - 36); ctx.quadraticCurveTo(hx, hy - 28, hx + 21, hy - 36); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(hx - 11, hy - 28); ctx.quadraticCurveTo(hx, hy - 20, hx + 11, hy - 28); ctx.stroke();
+}
+
+function drawEyes(offsetY = 0) {
+  const expr = anim.expression;
+  const lx = CX - 23, ly = HEAD_Y - 3 + offsetY, rx = CX + 23, ry = ly;
+
+  if (anim.isBlinking) {
+    ctx.strokeStyle = '#333'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(lx - 11, ly); ctx.lineTo(lx + 11, ly); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(rx - 11, ry); ctx.lineTo(rx + 11, ry); ctx.stroke();
+    return;
+  }
+  ctx.strokeStyle = '#333'; ctx.lineWidth = 3;
+
+  switch (expr) {
+    case 'angry':
+      ctx.fillStyle = '#cc0000';
+      ctx.beginPath(); ctx.arc(lx, ly, 10, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(rx, ry, 10, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#333';
+      ctx.beginPath(); ctx.arc(lx, ly, 6, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(rx, ry, 6, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.beginPath(); ctx.arc(lx + 2, ly - 2, 2.5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(rx + 2, ry - 2, 2.5, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#333'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(lx - 14, ly - 14); ctx.lineTo(lx + 12, ly - 10); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(rx + 14, ry - 14); ctx.lineTo(rx - 12, ry - 10); ctx.stroke();
+      break;
+    case 'happy':
+    case 'chasing':
+    case 'hugging':
+      ctx.beginPath(); ctx.arc(lx, ly + 3, 10, 0.1 * Math.PI, 0.9 * Math.PI); ctx.stroke();
+      ctx.beginPath(); ctx.arc(rx, ry + 3, 10, 0.1 * Math.PI, 0.9 * Math.PI); ctx.stroke();
+      drawEyeHighlight(lx + 3, ly - 4, 3); drawEyeHighlight(rx + 3, ry - 4, 3);
+      break;
+    case 'eating':
+      ctx.fillStyle = '#333';
+      ctx.beginPath(); ctx.arc(lx, ly, 8, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(rx, ry, 8, 0, Math.PI * 2); ctx.fill();
+      drawEyeHighlight(lx + 3, ly - 3, 2); drawEyeHighlight(rx + 3, ry - 3, 2);
+      break;
+    case 'sleepy':
+      ctx.beginPath(); ctx.arc(lx, ly + 4, 9, 1.1 * Math.PI, 1.9 * Math.PI); ctx.stroke();
+      ctx.beginPath(); ctx.arc(rx, ry + 4, 9, 1.1 * Math.PI, 1.9 * Math.PI); ctx.stroke();
+      break;
+    case 'playing':
+      ctx.fillStyle = '#333';
+      ctx.beginPath(); ctx.arc(lx, ly, 10, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(rx, ry, 10, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.beginPath(); ctx.arc(lx + 4, ly - 4, 3.5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(rx + 4, ry - 4, 3.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.5)';
+      ctx.beginPath(); ctx.arc(lx - 3, ly + 2, 2, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(rx - 3, ry + 2, 2, 0, Math.PI * 2); ctx.fill();
+      break;
+    default:
+      ctx.beginPath(); ctx.arc(lx, ly, 9, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(rx, ry, 9, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = '#333';
+      ctx.beginPath(); ctx.arc(lx, ly, 5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(rx, ry, 5, 0, Math.PI * 2); ctx.fill();
+      drawEyeHighlight(lx + 3, ly - 3, 2.5); drawEyeHighlight(rx + 3, ry - 3, 2.5);
+      ctx.fillStyle = 'rgba(255,255,255,0.4)';
+      ctx.beginPath(); ctx.arc(lx - 3, ly + 3, 1.5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(rx - 3, ry + 3, 1.5, 0, Math.PI * 2); ctx.fill();
+  }
+}
+
+function drawEyeHighlight(x, y, r) { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); }
+
+function drawNose(offsetY = 0) {
+  const nx = CX, ny = HEAD_Y + 12 + offsetY;
+  const twitch = anim.expression === 'eating' ? Math.sin(anim.eatMotion * 3) * 1.5 : 0;
+  ctx.fillStyle = 'rgba(0,0,0,0.1)';
+  ctx.beginPath(); ctx.ellipse(nx + 1, ny + 4 + twitch, 6, 3, 0, 0, Math.PI * 2); ctx.fill();
+  const noseGrad = ctx.createRadialGradient(nx - 1, ny - 1 + twitch, 1, nx, ny + 1 + twitch, 6);
+  noseGrad.addColorStop(0, '#ff8fab');
+  noseGrad.addColorStop(1, '#ff6b9d');
+  ctx.fillStyle = noseGrad;
+  ctx.beginPath();
+  ctx.moveTo(nx, ny + 4 + twitch); ctx.lineTo(nx - 6, ny - 2); ctx.lineTo(nx, ny - 5 + twitch); ctx.lineTo(nx + 6, ny - 2);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.4)';
+  ctx.beginPath(); ctx.arc(nx - 1, ny - 1 + twitch, 2, 0, Math.PI * 2); ctx.fill();
+}
+
+function drawMouth(offsetY = 0) {
+  const mx = CX, my = HEAD_Y + 22 + offsetY;
+  ctx.strokeStyle = '#555'; ctx.lineWidth = 2; ctx.fillStyle = '#555';
+
+  switch (anim.expression) {
+    case 'happy':
+    case 'chasing':
+    case 'hugging':
+      ctx.beginPath();
+      ctx.moveTo(mx - 14, my - 3);
+      ctx.bezierCurveTo(mx - 8, my + 8, mx - 3, my + 5, mx, my);
+      ctx.bezierCurveTo(mx + 3, my + 5, mx + 8, my + 8, mx + 14, my - 3);
+      ctx.stroke();
+      break;
+    case 'eating':
+      ctx.beginPath(); ctx.ellipse(mx, my + 3, 10, 7, 0, 0, Math.PI * 2);
+      ctx.fillStyle = '#cc3333'; ctx.fill();
+      ctx.fillStyle = '#ff8888';
+      ctx.beginPath(); ctx.ellipse(mx, my + 6, 6, 3, 0, 0, Math.PI); ctx.fill();
+      break;
+    case 'playing':
+      ctx.beginPath(); ctx.arc(mx, my + 3, 8, 0, Math.PI * 2); ctx.fillStyle = '#cc3333'; ctx.fill();
+      break;
+    case 'sleepy':
+      ctx.beginPath(); ctx.moveTo(mx - 7, my); ctx.lineTo(mx + 7, my); ctx.stroke();
+      break;
+    case 'angry':
+      ctx.beginPath(); ctx.ellipse(mx, my + 3, 9, 6, 0, 0, Math.PI * 2);
+      ctx.fillStyle = '#cc3333'; ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(mx - 6, my - 2, 4, 4);
+      ctx.fillRect(mx + 2, my - 2, 4, 4);
+      break;
+    default:
+      ctx.beginPath(); ctx.arc(mx, my + 8, 12, 1.15 * Math.PI, 1.85 * Math.PI); ctx.stroke();
+  }
+}
+
+function drawWhiskers(offsetY = 0) {
+  const twitch = Math.sin(anim.whiskerTwitch.left) * 3;
+  ctx.strokeStyle = 'rgba(200, 200, 200, 0.5)'; ctx.lineWidth = 1.5;
+  const base = HEAD_Y + 9 + offsetY;
+  for (let side of [-1, 1]) {
+    const bx = CX + side * 57;
+    for (let i = 0; i < 3; i++) {
+      const angle = (i - 1) * 0.25 + twitch * side * 0.1;
+      const len = 48 + i * 5;
+      ctx.beginPath();
+      ctx.moveTo(bx, base + (i - 1) * 6);
+      ctx.quadraticCurveTo(bx + side * len * 0.5, base + (i - 1) * 6 + angle * 15, bx + side * len, base + (i - 1) * 10 + angle * 20);
+      ctx.stroke();
+    }
+  }
+}
+
+function drawCheeks(offsetY = 0) {
+  const blush = Math.max(0, (state.happiness - 50) / 100);
+  const cheekGrad = ctx.createRadialGradient(CX - 46, HEAD_Y + 15 + offsetY, 3, CX - 46, HEAD_Y + 15 + offsetY, 12);
+  cheekGrad.addColorStop(0, `rgba(255, 150, 150, ${0.2 + blush * 0.25})`);
+  cheekGrad.addColorStop(1, 'rgba(255, 150, 150, 0)');
+  ctx.fillStyle = cheekGrad;
+  ctx.beginPath(); ctx.arc(CX - 46, HEAD_Y + 15 + offsetY, 12, 0, Math.PI * 2); ctx.fill();
+  const cheekGrad2 = ctx.createRadialGradient(CX + 46, HEAD_Y + 15 + offsetY, 3, CX + 46, HEAD_Y + 15 + offsetY, 12);
+  cheekGrad2.addColorStop(0, `rgba(255, 150, 150, ${0.2 + blush * 0.25})`);
+  cheekGrad2.addColorStop(1, 'rgba(255, 150, 150, 0)');
+  ctx.fillStyle = cheekGrad2;
+  ctx.beginPath(); ctx.arc(CX + 46, HEAD_Y + 15 + offsetY, 12, 0, Math.PI * 2); ctx.fill();
+}
+
+function drawFish() {
+  const fy = 260 + Math.sin(anim.eatMotion) * 8;
+  ctx.fillStyle = '#4fc3f7';
+  ctx.shadowColor = 'rgba(0,0,0,0.2)'; ctx.shadowBlur = 4;
+  ctx.beginPath(); ctx.ellipse(110, fy, 34, 20, -0.2, 0, Math.PI * 2); ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.beginPath(); ctx.moveTo(76, fy); ctx.lineTo(50, fy - 18); ctx.lineTo(50, fy + 18); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(128, fy - 3, 5, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#333'; ctx.beginPath(); ctx.arc(130, fy - 3, 3, 0, Math.PI * 2); ctx.fill();
+}
+
+function drawYarnBall() {
+  const bx = 110 + Math.sin(anim.playBounce * 2) * 70;
+  const by = 270 - Math.abs(Math.sin(anim.playBounce * 3)) * 55;
+  ctx.fillStyle = '#e53935';
+  ctx.shadowColor = 'rgba(0,0,0,0.2)'; ctx.shadowBlur = 6;
+  ctx.beginPath(); ctx.arc(bx, by, 22, 0, Math.PI * 2); ctx.fill();
+  ctx.shadowBlur = 0;
+  const yarnGrad = ctx.createRadialGradient(bx - 3, by - 3, 2, bx, by, 22);
+  yarnGrad.addColorStop(0, 'rgba(255,255,255,0.3)');
+  yarnGrad.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = yarnGrad;
+  ctx.beginPath(); ctx.arc(bx, by, 22, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.3)'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.arc(bx - 3, by + 3, 7, 0.5, 2.5); ctx.stroke();
+  ctx.beginPath(); ctx.arc(bx + 4, by - 3, 6, 1.0, 3.0); ctx.stroke();
+}
+
+function drawDrool(bedMode) {
+  if (bedMode) {
+    const dy = H - 82 + (anim.droolY % 1) * 18;
+    const a = 1 - (anim.droolY % 1);
+    ctx.fillStyle = `rgba(100, 180, 255, ${a * 0.4})`;
+    ctx.beginPath(); ctx.ellipse(195, dy, 2, 4 + (anim.droolY % 1) * 10, 0, 0, Math.PI * 2); ctx.fill();
+  } else {
+    const dy = HEAD_Y + 28 + (anim.droolY % 1) * 25;
+    const a = 1 - (anim.droolY % 1);
+    ctx.fillStyle = `rgba(100, 180, 255, ${a * 0.4})`;
+    ctx.beginPath(); ctx.ellipse(CX, dy, 2, 4 + (anim.droolY % 1) * 10, 0, 0, Math.PI * 2); ctx.fill();
+  }
+}
+
+function drawSleepingCat(bedX, bedY, scale) {
+  ctx.save();
+  ctx.translate(bedX, bedY);
+  ctx.scale(scale, scale);
+  const breath = Math.sin(anim.breathPhase) * 2;
+  ctx.fillStyle = 'rgba(0,0,0,0.1)';
+  ctx.beginPath(); ctx.ellipse(0, 8, 60, 12, 0, 0, Math.PI * 2); ctx.fill();
+
+  const tailWag = Math.sin(anim.frame * 0.05) * 12;
+  ctx.shadowColor = 'rgba(255,152,0,0.3)'; ctx.shadowBlur = 5;
+  ctx.beginPath();
+  ctx.moveTo(-45, 8);
+  ctx.quadraticCurveTo(-68, -8 + tailWag, -75, -22 + tailWag);
+  ctx.lineWidth = 10;
+  const tailGrad = ctx.createLinearGradient(-45, 8, -75, -22);
+  tailGrad.addColorStop(0, '#ff9800'); tailGrad.addColorStop(1, '#d4750e');
+  ctx.strokeStyle = tailGrad; ctx.lineCap = 'round'; ctx.stroke();
+  ctx.shadowBlur = 0;
+
+  const bodyGrad = ctx.createRadialGradient(0, breath - 3, 12, 0, breath, 60);
+  bodyGrad.addColorStop(0, '#ffcc80');
+  bodyGrad.addColorStop(0.3, '#ffb74d');
+  bodyGrad.addColorStop(0.6, '#ff9800');
+  bodyGrad.addColorStop(1, '#d4750e');
+  ctx.fillStyle = bodyGrad;
+  ctx.beginPath(); ctx.ellipse(0, breath, 62, 26, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.15)';
+  ctx.beginPath(); ctx.ellipse(-10, breath - 14, 40, 10, -0.1, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#fff5e6';
+  ctx.beginPath(); ctx.ellipse(8, breath + 10, 38, 14, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(210, 70, 0, 0.2)'; ctx.lineWidth = 2;
+  for (let i = 0; i < 3; i++) {
+    ctx.beginPath();
+    ctx.moveTo(-18 + i * 18, breath - 16);
+    ctx.quadraticCurveTo(-12 + i * 18, breath - 6, -18 + i * 18, breath + 4);
+    ctx.stroke();
+  }
+
+  const pawGrad = ctx.createRadialGradient(33, breath + 20, 3, 33, breath + 22, 14);
+  pawGrad.addColorStop(0, '#fff'); pawGrad.addColorStop(1, '#ffe0b3');
+  ctx.fillStyle = pawGrad;
+  ctx.beginPath(); ctx.ellipse(33, breath + 22, 14, 8, 0.2, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(42, breath + 16, 14, 8, 0.3, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#ffb6c1';
+  for (let px of [33, 42]) {
+    ctx.beginPath(); ctx.arc(px, breath + 24, 2.5, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(px + 4, breath + 22, 2, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(px - 4, breath + 22, 2, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.fillStyle = '#ffe0b3';
+  ctx.beginPath(); ctx.ellipse(-38, breath + 18, 12, 8, -0.2, 0, Math.PI * 2); ctx.fill();
+
+  const hx = 52, hy = breath - 12;
+  const headGrad = ctx.createRadialGradient(hx - 8, hy - 8, 8, hx, hy, 42);
+  headGrad.addColorStop(0, '#ffe0b2'); headGrad.addColorStop(0.4, '#ffd5a0');
+  headGrad.addColorStop(0.7, '#ffb74d'); headGrad.addColorStop(1, '#d4750e');
+  ctx.fillStyle = headGrad;
+  ctx.beginPath(); ctx.ellipse(hx, hy, 38, 32, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.18)';
+  ctx.beginPath(); ctx.ellipse(hx - 10, hy - 16, 20, 8, -0.15, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(210, 70, 0, 0.25)'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(hx - 8, hy - 28); ctx.quadraticCurveTo(hx, hy - 22, hx + 8, hy - 28); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(hx - 12, hy - 22); ctx.quadraticCurveTo(hx, hy - 16, hx + 12, hy - 22); ctx.stroke();
+
+  ctx.beginPath(); ctx.moveTo(hx + 8, hy - 30); ctx.lineTo(hx + 3, hy - 56); ctx.lineTo(hx + 26, hy - 32); ctx.closePath();
+  const earGrad1 = ctx.createLinearGradient(hx + 15, hy - 52, hx + 15, hy - 30);
+  earGrad1.addColorStop(0, '#ffb74d'); earGrad1.addColorStop(1, '#ff9800');
+  ctx.fillStyle = earGrad1; ctx.fill();
+  ctx.globalAlpha = 0.7;
+  ctx.beginPath(); ctx.moveTo(hx + 9, hy - 32); ctx.lineTo(hx + 5, hy - 50); ctx.lineTo(hx + 22, hy - 34); ctx.closePath();
+  ctx.fillStyle = '#ffb6c1'; ctx.fill();
+  ctx.globalAlpha = 1;
+  ctx.beginPath(); ctx.moveTo(hx - 15, hy - 24); ctx.lineTo(hx - 26, hy - 42); ctx.lineTo(hx - 3, hy - 30); ctx.closePath();
+  const earGrad2 = ctx.createLinearGradient(hx - 15, hy - 40, hx - 15, hy - 24);
+  earGrad2.addColorStop(0, '#ffb74d'); earGrad2.addColorStop(1, '#d4750e');
+  ctx.fillStyle = earGrad2; ctx.fill();
+
+  ctx.strokeStyle = '#333'; ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.moveTo(hx + 12, hy - 5); ctx.quadraticCurveTo(hx + 18, hy - 1, hx + 24, hy - 5); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(hx + 15, hy + 3); ctx.quadraticCurveTo(hx + 21, hy + 7, hx + 27, hy + 3); ctx.stroke();
+  ctx.fillStyle = '#ff6b9d';
+  ctx.beginPath();
+  ctx.moveTo(hx + 32, hy + 2); ctx.lineTo(hx + 28, hy - 3); ctx.lineTo(hx + 32, hy - 6); ctx.lineTo(hx + 36, hy - 3);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.4)';
+  ctx.beginPath(); ctx.arc(hx + 31, hy - 2, 2, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#555'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(hx + 24, hy + 8); ctx.quadraticCurveTo(hx + 30, hy + 15, hx + 36, hy + 9); ctx.stroke();
+  ctx.strokeStyle = 'rgba(200, 200, 200, 0.5)'; ctx.lineWidth = 1.5;
+  const wTwitch = Math.sin(anim.whiskerTwitch.left) * 1.5;
+  for (let i = 0; i < 3; i++) {
+    const wy = hy - 3 + i * 6;
+    ctx.beginPath();
+    ctx.moveTo(hx + 36, wy + wTwitch);
+    ctx.quadraticCurveTo(hx + 52, wy - 3 + wTwitch, hx + 68, wy + 2 + wTwitch);
+    ctx.stroke();
+  }
+  const blush = Math.max(0, (state.happiness - 50) / 100);
+  ctx.fillStyle = `rgba(255, 150, 150, ${0.2 + blush * 0.2})`;
+  ctx.beginPath(); ctx.arc(hx + 15, hy + 12, 7, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
+function getExpression() {
+  if (anim.isAngry) return 'angry';
+  if (isSleeping) return 'sleepy';
+  if (currentAction === 'eating') return 'eating';
+  if (currentAction === 'playing') return 'playing';
+  if (girlAnim.active && girlAnim.type === 'chasing') return 'chasing';
+  if (girlAnim.active && girlAnim.type === 'hugging') return 'hugging';
+  if (state.hunger < 20 || state.happiness < 20) return 'sad';
+  return 'happy';
+}
+
+// ==================== 主渲染循环 ====================
+function render(ts) {
+  const dt = anim.frame === 0 ? 0.016 : 1 / 60;
+  anim.frame++;
+  anim.breathPhase += dt * 1.5;
+
+  anim.blinkTimer += dt * 1000;
+  if (!anim.isBlinking && anim.blinkTimer > anim.blinkInterval + Math.random() * 1500) {
+    anim.isBlinking = true; anim.blinkTimer = 0;
+    setTimeout(() => { anim.isBlinking = false; }, anim.blinkDuration);
+  }
+
+  anim.whiskerTwitch.timer -= dt * 1000;
+  if (anim.whiskerTwitch.timer <= 0) {
+    anim.whiskerTwitch.left = anim.whiskerTwitch.timer = 2000 + Math.random() * 4000;
+    anim.whiskerTwitch.right = anim.whiskerTwitch.timer;
+  }
+
+  anim.expression = getExpression();
+  if (anim.isAngry) { anim.angryTimer -= dt * 1000; if (anim.angryTimer <= 0) anim.isAngry = false; }
+  if (currentAction === 'eating') anim.eatMotion += dt * 4;
+  if (currentAction === 'playing') anim.playBounce += dt * 3;
+  if (isSleeping) { anim.zzzPhase += dt * 2; anim.droolY += dt * 0.5; }
+  updateTail(dt);
+
+  // 走路动画
+  if (walkAnim.active) {
+    walkAnim.progress += dt * 0.6;
+    if (walkAnim.progress >= 1) { walkAnim.progress = 1; walkAnim.active = false; }
+    const t = walkAnim.progress;
+    if (walkAnim.direction === 'in') {
+      walkAnim.catX = CX + t * 140;
+      walkAnim.catScale = 1 - t * 0.7;
+      walkAnim.girlX = 150 + t * 300;
+      walkAnim.girlScale = GIRL_SCALE * (1 - t * 0.5);
+    } else {
+      walkAnim.catX = (CX + 140) - t * 140;
+      walkAnim.catScale = 0.3 + t * 0.7;
+      walkAnim.girlX = 450 - t * 300;
+      walkAnim.girlScale = GIRL_SCALE * (0.5 + t * 0.5);
+    }
+  }
+
+  // 小女孩互动动画
+  if (girlAnim.active) {
+    girlAnim.progress += dt / girlAnim.duration;
+    if (girlAnim.progress >= 1) { girlAnim.progress = 1; girlAnim.active = false; }
+    const p = girlAnim.progress;
+    if (girlAnim.type === 'chasing') {
+      // 女孩从左跑到右，猫跟着
+      girlAnim.girlX = 100 + p * 350;
+      girlAnim.girlY = GIRL_GY;
+      girlAnim.catX = girlAnim.girlX + 80 + Math.sin(p * Math.PI * 4) * 15;
+    } else if (girlAnim.type === 'hugging') {
+      // 女孩走近猫，蹲下抱起
+      if (p < 0.3) {
+        const t = p / 0.3;
+        girlAnim.girlX = 150 + t * 130;
+        girlAnim.girlY = GIRL_GY;
+        girlAnim.catX = CX;
+        girlAnim.catLiftY = 0;
+      } else if (p < 0.7) {
+        const t = (p - 0.3) / 0.4;
+        girlAnim.girlX = 280;
+        girlAnim.girlY = GIRL_GY + 15;
+        girlAnim.catX = 290;
+        girlAnim.catLiftY = -15 - t * 20 + Math.sin(t * Math.PI * 3) * 3;
+      } else {
+        const t = (p - 0.7) / 0.3;
+        girlAnim.girlX = 280 - t * 130;
+        girlAnim.girlY = GIRL_GY + 15 * (1 - t);
+        girlAnim.catX = CX;
+        girlAnim.catLiftY = -(1 - t) * 35;
+      }
+    }
+  }
+
+  // 起床动画
+  if (wakeAnim.active) {
+    wakeAnim.progress += dt / wakeAnim.duration;
+    if (wakeAnim.progress >= 1) { wakeAnim.progress = 1; wakeAnim.active = false; }
+  }
+
+  ctx.clearRect(0, 0, W, H);
+
+  if (catPosition === 'inside') drawInsideScene(!isSleeping);
+  else drawOutsideScene();
+
+  const showCat = !(walkAnim.active && walkAnim.progress > 0.9);
+  if (showCat) {
+    const walkX = walkAnim.active ? walkAnim.catX : undefined;
+    const walkSc = walkAnim.active ? walkAnim.catScale : undefined;
+    const girlX = girlAnim.active ? girlAnim.catX : undefined;
+    const liftY = girlAnim.active ? girlAnim.catLiftY : 0;
+
+    if (catPosition === 'inside' && isSleeping && !wakeAnim.active) {
+      // 室内睡觉：猫咪躺猫窝，小女孩睡床上
+      drawSleepingCat(120, H - 88, 1.0);
+      drawSleepingGirl(420, 365, GIRL_SCALE * 0.7);
+    } else if (catPosition === 'inside' && wakeAnim.active) {
+      // 起床动画：从躺着到站起来
+      const p = wakeAnim.progress;
+      if (p < 0.5) {
+        drawSleepingCat(120, H - 88, 1.0);
+        drawSleepingGirl(420, 365, GIRL_SCALE * 0.7);
+      } else {
+        const t = (p - 0.5) * 2;
+        if (t < 0.6) {
+          const standP = t / 0.6;
+          ctx.globalAlpha = standP;
+          drawCat(CX, 1, 0);
+          ctx.globalAlpha = 1 - standP;
+          drawSleepingCat(120, H - 88, 1.0);
+          ctx.globalAlpha = 1;
+          drawSleepingGirl(420, 365, GIRL_SCALE * 0.7);
+        } else {
+          drawCat(CX, 1, 0);
+          const girlP = (t - 0.6) / 0.4;
+          ctx.globalAlpha = girlP;
+          drawGirl(420, GIRL_GY, 'idle', 0);
+          ctx.globalAlpha = 1 - girlP;
+          drawSleepingGirl(420, 365, GIRL_SCALE * 0.7);
+          ctx.globalAlpha = 1;
+        }
+      }
+    } else if (catPosition === 'inside' && !isSleeping && !wakeAnim.active) {
+      // 室内已起床状态
+      drawCat(CX, 1, 0);
+      drawGirl(420, GIRL_GY, 'idle', 0);
+    } else {
+      // 室外状态
+      drawCat(girlX || walkX, walkSc, liftY);
+      if (walkAnim.active) {
+        drawGirl(walkAnim.girlX, GIRL_GY, 'running', 0);
+      }
+      if (catPosition === 'outside' && !walkAnim.active) {
+        let girlExpr = 'idle';
+        if (girlAnim.active) {
+          girlExpr = girlAnim.type === 'chasing' ? 'running' : girlAnim.type === 'hugging' ? 'hugging' : 'idle';
+        }
+        const gx = girlAnim.active ? girlAnim.girlX : 150;
+        const gy = girlAnim.active ? girlAnim.girlY : GIRL_GY;
+        drawGirl(gx, gy, girlExpr, girlAnim.progress);
+      }
+      if (currentAction === 'eating' && catPosition === 'outside') drawFish();
+      if (currentAction === 'playing' && catPosition === 'outside') drawYarnBall();
+      if (isSleeping) drawDrool(catPosition === 'inside');
+      if (isSleeping && !wakeAnim.active) {
+        ctx.fillStyle = '#ffe66d';
+        const zo = Math.sin(anim.zzzPhase) * 8;
+        const zAlpha = 0.5 + Math.sin(anim.zzzPhase * 1.5) * 0.3;
+        ctx.globalAlpha = zAlpha;
+        const zBaseX = catPosition === 'inside' ? 195 : 420;
+        const zBaseY = catPosition === 'inside' ? H - 160 : 100;
+        ctx.font = 'bold 18px sans-serif'; ctx.fillText('Z', zBaseX + zo, zBaseY);
+        ctx.font = 'bold 24px sans-serif'; ctx.fillText('z', zBaseX + 30 + zo * 0.7, zBaseY - 28);
+        ctx.font = 'bold 32px sans-serif'; ctx.fillText('z', zBaseX + 60 + zo * 0.4, zBaseY - 56);
+        ctx.globalAlpha = 1;
+      }
+    }
+  }
+
+  requestAnimationFrame(render);
+}
+
+// ==================== UI ====================
+function updateUI() {
+  const s = Math.round(state.hunger), h = Math.round(state.happiness), e = Math.round(state.energy);
+  document.getElementById('barHunger').style.width = s + '%';
+  document.getElementById('barHappy').style.width = h + '%';
+  document.getElementById('barEnergy').style.width = e + '%';
+  document.getElementById('valHunger').textContent = s;
+  document.getElementById('valHappy').textContent = h;
+  document.getElementById('valEnergy').textContent = e;
+  document.getElementById('catName').textContent = state.name + ' 🐱';
+
+  const btnFeed = document.getElementById('btnFeed');
+  const btnPlay = document.getElementById('btnPlay');
+  const btnChase = document.getElementById('btnChase');
+  const btnHug = document.getElementById('btnHug');
+  const btnHouse = document.getElementById('btnHouse');
+
+  if (catPosition === 'inside') {
+    btnFeed.disabled = true; btnPlay.disabled = true;
+    btnChase.disabled = true; btnHug.disabled = true;
+    if (isSleeping) { btnHouse.textContent = '☀️ 叫醒'; }
+    else if (wakeAnim.active) { btnHouse.textContent = '⏳ 起床中...'; btnHouse.disabled = true; }
+    else { btnHouse.textContent = '🌳 出去玩'; btnHouse.disabled = false; }
+    document.getElementById('locBadge').textContent = '🏠 在房子里';
+  } else {
+    btnFeed.disabled = false; btnPlay.disabled = false;
+    btnChase.disabled = false; btnHug.disabled = false;
+    btnHouse.textContent = isSleeping ? '☀️ 叫醒' : '🏠 回房子';
+    document.getElementById('locBadge').textContent = '🌙 在外面';
+  }
+}
+
+function setSpeech(t) {
+  document.getElementById('speech').textContent = t;
+  setTimeout(() => { if (document.getElementById('speech').textContent === t) setSpeech(''); }, 5000);
+}
+
+function feedCat() {
+  if (catPosition === 'inside') { setSpeech(state.name + '在房子里呢，叫它出来再喂吧~'); return; }
+  if (isSleeping) { setSpeech(state.name + '在睡觉，别吵醒它~'); return; }
+  state.hunger = Math.min(100, state.hunger + 20); state.happiness = Math.min(100, state.happiness + 5);
+  currentAction = 'eating'; voice.action('feeding'); updateUI(); saveState();
+  clearTimeout(actionTimeout); actionTimeout = setTimeout(() => currentAction = 'idle', 2500);
+}
+
+function petCat(e) {
+  if (isSleeping) {
+    if (catPosition === 'inside') { setSpeech('呼噜呼噜...床好舒服...'); voice.action('petting_inside'); }
+    else { setSpeech(state.name + '在睡觉，轻轻摸~'); }
+    state.happiness = Math.min(100, state.happiness + 5); updateUI(); saveState(); return;
+  }
+
+  const rect = canvas.getBoundingClientRect();
+  const scaleX = W / rect.width;
+  const scaleY = H / rect.height;
+  const clickX = (e.clientX - rect.left) * scaleX;
+  const clickY = (e.clientY - rect.top) * scaleY;
+
+  const pawY = BODY_Y + 18;
+  const pawLeftX = CX - 28;
+  const pawRightX = CX + 28;
+  const pawRadius = 18;
+
+  if ((Math.abs(clickX - pawLeftX) < pawRadius && Math.abs(clickY - pawY) < pawRadius) ||
+      (Math.abs(clickX - pawRightX) < pawRadius && Math.abs(clickY - pawY) < pawRadius)) {
+    anim.isAngry = true;
+    anim.angryTimer = 3000;
+    state.happiness = Math.max(0, state.happiness - 15);
+    voice.action('angry');
+    setSpeech('别碰我的爪子！挠你！');
+    updateUI(); saveState();
+    return;
+  }
+
+  state.happiness = Math.min(100, state.happiness + 10); voice.action('petting'); updateUI(); saveState();
+  const heart = document.createElement('div');
+  heart.className = 'heart-float';
+  heart.textContent = ['❤️', '💕', '💖', '💗'][Math.floor(Math.random() * 4)];
+  heart.style.left = (e.clientX - rect.left) + 'px'; heart.style.top = (e.clientY - rect.top) + 'px';
+  document.getElementById('app').appendChild(heart); setTimeout(() => heart.remove(), 1200);
+}
+
+function playCat() {
+  if (catPosition === 'inside') { setSpeech(state.name + '在房子里呢，叫它出来再玩吧~'); return; }
+  if (isSleeping) { setSpeech(state.name + '在睡觉，让它休息吧~'); return; }
+  if (state.energy < 15) { setSpeech(state.name + '太累了，不想玩了~'); return; }
+  state.happiness = Math.min(100, state.happiness + 15); state.energy = Math.max(0, state.energy - 10);
+  state.hunger = Math.max(0, state.hunger - 5);
+  currentAction = 'playing'; voice.action('playing'); updateUI(); saveState();
+  clearTimeout(actionTimeout); actionTimeout = setTimeout(() => currentAction = 'idle', 3500);
+}
+
+function chaseCat() {
+  if (catPosition === 'inside' || isSleeping || walkAnim.active || girlAnim.active) return;
+  if (state.energy < 15) { setSpeech(state.name + '太累了，跑不动了~'); return; }
+  girlAnim = { active: true, type: 'chasing', progress: 0, duration: 4, girlX: 100, catX: CX, catLiftY: 0 };
+  state.happiness = Math.min(100, state.happiness + 20);
+  state.energy = Math.max(0, state.energy - 10);
+  speakGirl('来追我呀~');
+  setTimeout(() => voice.action('chasing'), 2000);
+  updateUI(); saveState();
+  setTimeout(() => { girlAnim.active = false; currentAction = 'idle'; }, 4000);
+}
+
+function hugCat() {
+  if (catPosition === 'inside' || isSleeping || walkAnim.active || girlAnim.active) return;
+  girlAnim = { active: true, type: 'hugging', progress: 0, duration: 3, girlX: 150, catX: CX, catLiftY: 0 };
+  state.happiness = Math.min(100, state.happiness + 15);
+  speakGirl('好可爱的小猫咪~');
+  setTimeout(() => voice.action('hugging'), 1500);
+  updateUI(); saveState();
+  setTimeout(() => { girlAnim.active = false; currentAction = 'idle'; }, 3000);
+}
+
+function toggleHouse() {
+  if (walkAnim.active || girlAnim.active) return;
+  if (catPosition === 'outside') {
+    isSleeping = true; voice.action('going_inside'); updateUI(); saveState();
+    walkAnim.active = true; walkAnim.direction = 'in'; walkAnim.progress = 0; walkAnim.catX = CX; walkAnim.catScale = 1;
+    setTimeout(() => { catPosition = 'inside'; updateUI(); saveState(); }, 1400);
+  } else {
+    // 在房间里睡觉时，点"叫醒" → 起床动画
+    if (isSleeping && catPosition === 'inside') {
+      if (wakeAnim.active) return;
+      wakeAnim.active = true; wakeAnim.progress = 0;
+      voice.action('sleeping_wake');
+      setSpeech('天亮啦！起床啦！');
+      updateUI();
+      setTimeout(() => {
+        isSleeping = false;
+        wakeAnim.active = false;
+        updateUI(); saveState();
+      }, 3000);
+      return;
+    }
+    // 不睡觉/已起床 → 出去玩
+    isSleeping = false; voice.action('going_outside'); catPosition = 'outside';
+    walkAnim.active = true; walkAnim.direction = 'out'; walkAnim.progress = 0; walkAnim.catX = CX + 140; walkAnim.catScale = 0.3;
+    updateUI(); saveState();
+  }
+}
+
+function renameCat() {
+  const edit = document.getElementById('nameEdit'), input = document.getElementById('nameInput');
+  if (edit.style.display === 'none' || !edit.style.display) { edit.style.display = 'block'; input.value = state.name; input.focus(); }
+  else { edit.style.display = 'none'; }
+}
+function confirmRename() {
+  const name = document.getElementById('nameInput').value.trim();
+  if (name) { state.name = name; setSpeech('以后我就叫 ' + name + ' 啦！'); voice.speak('我叫' + name); updateUI(); saveState(); }
+  document.getElementById('nameEdit').style.display = 'none';
+}
+
+function tickState() {
+  if (!isSleeping) { state.hunger = Math.max(0, state.hunger - 5.0); state.happiness = Math.max(0, state.happiness - 0.8); state.energy = Math.max(0, state.energy - 1.5); }
+  else { const recovery = catPosition === 'inside' ? 1.5 : 1; state.energy = Math.min(100, state.energy + recovery); state.hunger = Math.max(0, state.hunger - 0.2); }
+  updateUI(); saveState(); checkAutoVoice();
+}
+
+speechSynthesis.onvoiceschanged = () => speechSynthesis.getVoices();
+speechSynthesis.getVoices();
+
+// 首次点击页面时启用声音
+let audioEnabled = false;
+function enableAudio() {
+  if (audioEnabled) return;
+  audioEnabled = true;
+  speechSynthesis.cancel();
+  voice.speak('你好！我是' + state.name + '！点我摸摸~');
+}
+document.addEventListener('click', enableAudio, { once: true });
+
+document.getElementById('btnFeed').addEventListener('click', () => { audioEnabled = true; feedCat(); });
+document.getElementById('btnPlay').addEventListener('click', () => { audioEnabled = true; playCat(); });
+document.getElementById('btnChase').addEventListener('click', () => { audioEnabled = true; chaseCat(); });
+document.getElementById('btnHug').addEventListener('click', () => { audioEnabled = true; hugCat(); });
+document.getElementById('btnHouse').addEventListener('click', () => { audioEnabled = true; toggleHouse(); });
+document.getElementById('catName').addEventListener('click', () => { audioEnabled = true; renameCat(); });
+document.getElementById('nameInput').addEventListener('keydown', e => { if (e.key === 'Enter') confirmRename(); });
+canvas.addEventListener('click', (e) => { audioEnabled = true; petCat(e); });
+setSpeech('你好！我是 ' + state.name + '！点我摸摸~');
+updateUI(); requestAnimationFrame(render); setInterval(tickState, 10000);
+</script>
+</body>
+</html>
