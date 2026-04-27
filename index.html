@@ -77,6 +77,7 @@
     <button class="btn" id="btnShop" style="font-size:12px;padding:8px 10px;">🏪 商店</button>
     <button class="btn" id="btnGarden" style="font-size:12px;padding:8px 10px;">🌱 种花</button>
     <button class="btn" id="btnPhoto" style="font-size:12px;padding:8px 10px;">📷 拍照</button>
+    <button class="btn" id="btnDiary" style="font-size:12px;padding:8px 10px;">📖 日记</button>
   </div>
   <div id="foodPanel" style="display:none;margin:8px 0;">
     <div style="color:#f5c542;font-size:12px;margin-bottom:6px;">选择食物：</div>
@@ -99,6 +100,13 @@
     <div style="color:#f5c542;font-size:12px;margin-bottom:6px;">🌱 选择花种：</div>
     <div class="btn-group" id="gardenGrid"></div>
     <div id="gardenInfo" style="color:#aaa;font-size:11px;margin-top:4px;"></div>
+  </div>
+  <div id="diaryPanel" style="display:none;margin:8px 0;max-height:250px;overflow-y:auto;">
+    <div style="color:#f5c542;font-size:12px;margin-bottom:6px;display:flex;justify-content:space-between;">
+      <span>📖 猫咪日记</span>
+      <button onclick="closeDiary()" style="background:none;border:none;color:#f5c542;cursor:pointer;font-size:14px;">✖ 关闭</button>
+    </div>
+    <div id="diaryContent"></div>
   </div>
   <div class="status">
     <div class="status-item status-hunger"><span>🐟 饥饿</span><div class="status-bar"><div class="status-fill" id="barHunger" style="width:80%"></div></div><span id="valHunger">80</span></div>
@@ -2348,6 +2356,56 @@ function takeScreenshot() {
     setSpeech('保存失败...');
   }
 }
+
+// ==================== 日记系统 ====================
+function initDiary() {
+  if (!state.diary) state.diary = { entries: [] };
+}
+initDiary();
+
+function addDiaryEntry(text) {
+  const today = new Date().toLocaleDateString();
+  const lastEntry = state.diary.entries.length > 0 ? state.diary.entries[state.diary.entries.length - 1] : null;
+  if (lastEntry && lastEntry.date === today) {
+    lastEntry.events.push(text);
+  } else {
+    state.diary.entries.push({ date: today, events: [text] });
+  }
+  // Keep only last 30 days
+  if (state.diary.entries.length > 30) state.diary.entries = state.diary.entries.slice(-30);
+  saveState();
+}
+
+function openDiary() {
+  closeShop();
+  closeGarden();
+  document.getElementById('foodPanel').style.display = 'none';
+  document.getElementById('achievePanel').style.display = 'none';
+  const panel = document.getElementById('diaryPanel');
+  panel.style.display = 'block';
+  renderDiary();
+}
+
+function renderDiary() {
+  const container = document.getElementById('diaryContent');
+  container.innerHTML = '';
+  const entries = state.diary.entries.slice().reverse();
+  if (entries.length === 0) {
+    container.innerHTML = '<div style="color:#888;font-size:12px;padding:10px;">还没有日记，快和' + state.name + '互动吧！</div>';
+    return;
+  }
+  for (const entry of entries) {
+    const div = document.createElement('div');
+    div.style.cssText = 'background:#2d2d44;border:1px solid #444;border-radius:8px;padding:8px;margin-bottom:6px;';
+    div.innerHTML = `<div style="color:#f5c542;font-size:12px;font-weight:bold;margin-bottom:4px;">📅 ${entry.date}</div>` +
+      entry.events.map(e => `<div style="color:#ccc;font-size:11px;">• ${e}</div>`).join('');
+    container.appendChild(div);
+  }
+}
+
+function closeDiary() {
+  document.getElementById('diaryPanel').style.display = 'none';
+}
       if (isSleeping) drawDrool(catPosition === 'inside');
       if (isSleeping && !wakeAnim.active) {
         ctx.fillStyle = '#ffe66d';
@@ -2398,7 +2456,9 @@ function updateUI() {
     document.getElementById('achievePanel').style.display = 'none';
     document.getElementById('shopPanel').style.display = 'none'; shopOpen = false;
     document.getElementById('gardenPanel').style.display = 'none';
+    document.getElementById('diaryPanel').style.display = 'none';
     document.getElementById('btnGarden').disabled = true;
+    document.getElementById('btnDiary').disabled = true;
     if (isSleeping) { btnHouse.textContent = '☀️ 叫醒'; }
     else if (wakeAnim.active) { btnHouse.textContent = '⏳ 起床中...'; btnHouse.disabled = true; }
     else { btnHouse.textContent = '🌳 出去玩'; btnHouse.disabled = false; }
@@ -2409,6 +2469,7 @@ function updateUI() {
     document.getElementById('btnMiniGame').disabled = isSleeping;
     document.getElementById('btnShop').disabled = false;
     document.getElementById('btnGarden').disabled = false;
+    document.getElementById('btnDiary').disabled = false;
     btnHouse.textContent = isSleeping ? '☀️ 叫醒' : '🏠 回房子';
     document.getElementById('locBadge').textContent = '🌙 在外面 ' + WEATHER_TYPES[currentWeather].emoji + ' ' + WEATHER_TYPES[currentWeather].name;
   }
@@ -2440,6 +2501,7 @@ function feedCat() {
   setTimeout(() => playMeow(), 800);
   clearTimeout(actionTimeout); actionTimeout = setTimeout(() => currentAction = 'idle', 2500);
   setTimeout(() => checkAchievements(), 500);
+  addDiaryEntry('吃了' + food.emoji + ' ' + food.name + '，好开心！');
 }
 
 function petCat(e) {
@@ -2495,6 +2557,7 @@ function playCat() {
   playHappy();
   clearTimeout(actionTimeout); actionTimeout = setTimeout(() => currentAction = 'idle', 3500);
   setTimeout(() => checkAchievements(), 500);
+  addDiaryEntry('玩了一会儿毛线球，好开心！');
 }
 
 function chaseCat() {
@@ -2522,6 +2585,7 @@ function hugCat() {
   updateUI(); saveState();
   setTimeout(() => { girlAnim.active = false; currentAction = 'idle'; }, 3000);
   setTimeout(() => checkAchievements(), 500);
+  addDiaryEntry('被小女孩抱起来了~好温暖！');
 }
 
 function toggleHouse() {
@@ -2684,6 +2748,7 @@ document.getElementById('btnMiniGame').addEventListener('click', () => { audioEn
 document.getElementById('btnShop').addEventListener('click', () => { audioEnabled = true; openShop(); });
 document.getElementById('btnGarden').addEventListener('click', () => { audioEnabled = true; openGarden(); });
 document.getElementById('btnPhoto').addEventListener('click', () => { audioEnabled = true; takeScreenshot(); });
+document.getElementById('btnDiary').addEventListener('click', () => { audioEnabled = true; openDiary(); });
 document.getElementById('shopGrid').addEventListener('click', handleShopClick);
 document.getElementById('catName').addEventListener('click', () => { audioEnabled = true; renameCat(); });
 document.getElementById('nameInput').addEventListener('keydown', e => { if (e.key === 'Enter') confirmRename(); });
