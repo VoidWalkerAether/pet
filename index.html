@@ -47,6 +47,10 @@
   .name-edit input:focus { border-color: #ffe066; }
   .container { position: relative; }
   .location-badge { display: inline-block; background: rgba(245,197,66,0.15); color: #f5c542; padding: 3px 10px; border-radius: 10px; font-size: 12px; margin-bottom: 6px; }
+  .food-btn { background: #2d2d44; color: #f5c542; border: 2px solid #f5c542; padding: 6px 10px; font-size: 13px; font-family: inherit; border-radius: 8px; cursor: pointer; transition: all 0.2s; }
+  .food-btn:hover { background: #3d3d54; }
+  .food-btn.selected { background: #f5c542; color: #2d2d44; font-weight: bold; }
+  .food-info { color: #aaa; font-size: 11px; margin-top: 4px; }
 </style>
 </head>
 <body>
@@ -60,10 +64,16 @@
   <div class="speech-bubble" id="speech">你好呀！我是小橘~</div>
   <div class="btn-group">
     <button class="btn" id="btnFeed">🐟 喂食</button>
+    <button class="btn" id="btnConfirmFeed" style="display:none;">✅ 喂食</button>
     <button class="btn" id="btnPlay">🧶 玩耍</button>
     <button class="btn" id="btnChase">🏃 追逐</button>
     <button class="btn" id="btnHug">🤗 抱抱</button>
     <button class="btn" id="btnHouse">🏠 回房子</button>
+  </div>
+  <div id="foodPanel" style="display:none;margin:8px 0;">
+    <div style="color:#f5c542;font-size:12px;margin-bottom:6px;">选择食物：</div>
+    <div class="btn-group" id="foodGrid"></div>
+    <div id="foodInfo" style="color:#aaa;font-size:11px;margin-top:4px;"></div>
   </div>
   <div class="status">
     <div class="status-item status-hunger"><span>🐟 饥饿</span><div class="status-bar"><div class="status-fill" id="barHunger" style="width:80%"></div></div><span id="valHunger">80</span></div>
@@ -109,6 +119,17 @@ const anim = {
   expression: 'happy', isAngry: false, angryTimer: 0,
 };
 
+// ==================== 食物系统 ====================
+const FOODS = {
+  fish:      { name: '小鱼',     emoji: '🐟', hunger: 20, happiness: 5,  energy: 0,  color: '#4fc3f7', phrase: 'feeding' },
+  cat_food:  { name: '猫粮',     emoji: '🥣', hunger: 15, happiness: 0,  energy: 5,  color: '#8d6e63', phrase: 'feeding_catfood' },
+  snack:     { name: '零食',     emoji: '🍪', hunger: 5,  happiness: 15, energy: 0,  color: '#ffb74d', phrase: 'feeding_snack' },
+  can:       { name: '罐头',     emoji: '🥫', hunger: 30, happiness: 10, energy: 5,  color: '#e53935', phrase: 'feeding_can' },
+  dried_fish:{ name: '小鱼干',   emoji: '🐠', hunger: 10, happiness: 20, energy: 0,  color: '#26c6da', phrase: 'feeding_dried' },
+  milk:      { name: '牛奶',     emoji: '🥛', hunger: 5,  happiness: 10, energy: 15, color: '#fff9c4', phrase: 'feeding_milk' },
+};
+let selectedFood = 'fish';
+
 // ==================== 本地存储 ====================
 function loadState() {
   try {
@@ -129,6 +150,11 @@ function saveState() { state.lastUpdate = Date.now(); state.catPosition = catPos
 const PHRASES = {
   greeting: ['你好呀！我是{N}~','喵~今天想和我玩什么？','你好你好！快来陪我玩！','喵呜~见到你真开心！','你好呀！我等你好久啦！'],
   feeding: ['好吃好吃！再来一条鱼！','喵~这个鱼真香！',' yummy！我最爱吃鱼了！','肚子好饱，谢谢你！','咔嚓咔嚓，真好吃！','喵呜~太好吃了！','这条鱼真鲜美！'],
+  feeding_catfood: ['猫粮也不错~嘎嘣嘎嘣！','脆脆的猫粮，好吃！','喵~经典口味！','嘎吱嘎吱，吃饱啦！'],
+  feeding_snack: ['哇！是零食！好开心！','零食零食我最爱了！','甜甜的零食，喵~','咔嚓咔嚓，好好吃！'],
+  feeding_can: ['罐头！大餐！啊呜啊呜！','好香的罐头！','喵呜~罐头最棒了！','满满的都是肉，好吃！'],
+  feeding_dried: ['小鱼干！嚼嚼嚼~','咸咸的小鱼干，喵~','小鱼干最好吃了！','嘎嘣嘎嘣小鱼干！'],
+  feeding_milk: ['牛奶~咕噜咕噜喝光！','暖暖的牛奶，好舒服！','喵~牛奶最香甜！','喝完牛奶，精力满满！'],
   playing: ['毛线球好好玩！抓到了！','喵哈哈~我抓到你了！','再来再来！还没玩够！','嘻嘻，好好玩呀！','我是最厉害的小猫咪！','喵~这个游戏真有趣！','左抓抓右抓抓，抓住啦！'],
   sleeping_start: ['呼...好困啊...晚安...','喵~我要睡觉了，别吵我哦...','zzz...让我睡一会儿...','好困好困...呼呼...'],
   sleeping_wake: ['喵~睡得好香！精力满满！','呼...做了个美梦呢！','喵呜~休息好了！再来玩！','睡得真舒服~精神百倍！'],
@@ -1096,14 +1122,60 @@ function drawCheeks(offsetY = 0) {
 }
 
 function drawFish() {
+  const food = FOODS[selectedFood];
   const fy = 260 + Math.sin(anim.eatMotion) * 8;
-  ctx.fillStyle = '#4fc3f7';
+  ctx.fillStyle = food.color;
   ctx.shadowColor = 'rgba(0,0,0,0.2)'; ctx.shadowBlur = 4;
-  ctx.beginPath(); ctx.ellipse(110, fy, 34, 20, -0.2, 0, Math.PI * 2); ctx.fill();
-  ctx.shadowBlur = 0;
-  ctx.beginPath(); ctx.moveTo(76, fy); ctx.lineTo(50, fy - 18); ctx.lineTo(50, fy + 18); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(128, fy - 3, 5, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#333'; ctx.beginPath(); ctx.arc(130, fy - 3, 3, 0, Math.PI * 2); ctx.fill();
+
+  // Draw different food shapes based on type
+  if (selectedFood === 'fish' || selectedFood === 'dried_fish') {
+    ctx.beginPath(); ctx.ellipse(110, fy, 34, 20, -0.2, 0, Math.PI * 2); ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.beginPath(); ctx.moveTo(76, fy); ctx.lineTo(50, fy - 18); ctx.lineTo(50, fy + 18); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(128, fy - 3, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#333'; ctx.beginPath(); ctx.arc(130, fy - 3, 3, 0, Math.PI * 2); ctx.fill();
+  } else if (selectedFood === 'cat_food') {
+    ctx.shadowBlur = 0;
+    // Bowl with kibble
+    ctx.fillStyle = '#8d6e63';
+    ctx.beginPath(); ctx.ellipse(110, fy, 28, 14, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#6d4c41';
+    ctx.beginPath(); ctx.ellipse(110, fy - 4, 24, 10, 0, 0, Math.PI); ctx.fill();
+    // Kibble dots
+    ctx.fillStyle = '#a1887f';
+    for (let i = 0; i < 5; i++) {
+      ctx.beginPath(); ctx.arc(100 + i * 5, fy - 2 + Math.sin(i) * 3, 3, 0, Math.PI * 2); ctx.fill();
+    }
+  } else if (selectedFood === 'snack') {
+    ctx.shadowBlur = 0;
+    // Cookie/biscuit
+    for (let i = 0; i < 3; i++) {
+      ctx.beginPath(); ctx.arc(95 + i * 15, fy + Math.sin(i * 2) * 5, 8, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#8d6e63';
+      ctx.beginPath(); ctx.arc(95 + i * 15, fy + Math.sin(i * 2) * 5, 2, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = food.color;
+    }
+  } else if (selectedFood === 'can') {
+    ctx.shadowBlur = 0;
+    // Can shape
+    ctx.fillRect(90, fy - 20, 40, 40);
+    ctx.fillStyle = '#c62828';
+    ctx.fillRect(90, fy - 20, 40, 10);
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 10px sans-serif';
+    ctx.fillText('MEAT', 95, fy + 5);
+  } else if (selectedFood === 'milk') {
+    ctx.shadowBlur = 0;
+    // Bowl with milk
+    ctx.fillStyle = '#fff9c4';
+    ctx.beginPath(); ctx.ellipse(110, fy, 25, 16, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.ellipse(110, fy - 2, 20, 12, 0, 0, Math.PI); ctx.fill();
+    // Milk drops
+    ctx.fillStyle = 'rgba(255,255,255,0.6)';
+    ctx.beginPath(); ctx.arc(105, fy - 8, 3, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(115, fy - 12, 2, 0, Math.PI * 2); ctx.fill();
+  }
 }
 
 function drawYarnBall() {
@@ -1436,6 +1508,9 @@ function updateUI() {
   if (catPosition === 'inside') {
     btnFeed.disabled = true; btnPlay.disabled = true;
     btnChase.disabled = true; btnHug.disabled = true;
+    const btnConfirmFeed = document.getElementById('btnConfirmFeed');
+    if (btnConfirmFeed) btnConfirmFeed.style.display = 'none';
+    document.getElementById('foodPanel').style.display = 'none';
     if (isSleeping) { btnHouse.textContent = '☀️ 叫醒'; }
     else if (wakeAnim.active) { btnHouse.textContent = '⏳ 起床中...'; btnHouse.disabled = true; }
     else { btnHouse.textContent = '🌳 出去玩'; btnHouse.disabled = false; }
@@ -1445,6 +1520,13 @@ function updateUI() {
     btnChase.disabled = false; btnHug.disabled = false;
     btnHouse.textContent = isSleeping ? '☀️ 叫醒' : '🏠 回房子';
     document.getElementById('locBadge').textContent = '🌙 在外面';
+  }
+  // Confirm button visibility
+  const btnConfirmFeed = document.getElementById('btnConfirmFeed');
+  if (document.getElementById('foodPanel').style.display === 'block') {
+    if (btnConfirmFeed) btnConfirmFeed.style.display = 'inline-block';
+  } else {
+    if (btnConfirmFeed) btnConfirmFeed.style.display = 'none';
   }
 }
 
@@ -1456,8 +1538,11 @@ function setSpeech(t) {
 function feedCat() {
   if (catPosition === 'inside') { setSpeech(state.name + '在房子里呢，叫它出来再喂吧~'); return; }
   if (isSleeping) { setSpeech(state.name + '在睡觉，别吵醒它~'); return; }
-  state.hunger = Math.min(100, state.hunger + 20); state.happiness = Math.min(100, state.happiness + 5);
-  currentAction = 'eating'; voice.action('feeding'); updateUI(); saveState();
+  const food = FOODS[selectedFood];
+  state.hunger = Math.min(100, state.hunger + food.hunger);
+  state.happiness = Math.min(100, state.happiness + food.happiness);
+  state.energy = Math.min(100, state.energy + food.energy);
+  currentAction = 'eating'; voice.action(food.phrase); updateUI(); saveState();
   clearTimeout(actionTimeout); actionTimeout = setTimeout(() => currentAction = 'idle', 2500);
 }
 
@@ -1563,6 +1648,43 @@ function renameCat() {
   if (edit.style.display === 'none' || !edit.style.display) { edit.style.display = 'block'; input.value = state.name; input.focus(); }
   else { edit.style.display = 'none'; }
 }
+
+// ==================== 食物面板 ====================
+function renderFoodPanel() {
+  const grid = document.getElementById('foodGrid');
+  grid.innerHTML = '';
+  for (const [id, food] of Object.entries(FOODS)) {
+    const btn = document.createElement('button');
+    btn.className = 'food-btn' + (id === selectedFood ? ' selected' : '');
+    btn.textContent = food.emoji + ' ' + food.name;
+    btn.addEventListener('click', () => {
+      selectedFood = id;
+      renderFoodPanel();
+      updateFoodInfo();
+    });
+    grid.appendChild(btn);
+  }
+  updateFoodInfo();
+}
+
+function updateFoodInfo() {
+  const food = FOODS[selectedFood];
+  const parts = [];
+  if (food.hunger > 0) parts.push('饥饿+' + food.hunger);
+  if (food.happiness > 0) parts.push('开心+' + food.happiness);
+  if (food.energy > 0) parts.push('精力+' + food.energy);
+  document.getElementById('foodInfo').textContent = food.emoji + ' ' + food.name + '：' + parts.join('，');
+}
+
+function toggleFoodPanel() {
+  const panel = document.getElementById('foodPanel');
+  if (panel.style.display === 'none' || !panel.style.display) {
+    panel.style.display = 'block';
+    renderFoodPanel();
+  } else {
+    panel.style.display = 'none';
+  }
+}
 function confirmRename() {
   const name = document.getElementById('nameInput').value.trim();
   if (name) { state.name = name; setSpeech('以后我就叫 ' + name + ' 啦！'); voice.speak('我叫' + name); updateUI(); saveState(); }
@@ -1588,7 +1710,8 @@ function enableAudio() {
 }
 document.addEventListener('click', enableAudio, { once: true });
 
-document.getElementById('btnFeed').addEventListener('click', () => { audioEnabled = true; feedCat(); });
+document.getElementById('btnFeed').addEventListener('click', () => { audioEnabled = true; toggleFoodPanel(); });
+document.getElementById('btnConfirmFeed').addEventListener('click', () => { audioEnabled = true; feedCat(); });
 document.getElementById('btnPlay').addEventListener('click', () => { audioEnabled = true; playCat(); });
 document.getElementById('btnChase').addEventListener('click', () => { audioEnabled = true; chaseCat(); });
 document.getElementById('btnHug').addEventListener('click', () => { audioEnabled = true; hugCat(); });
