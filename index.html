@@ -466,6 +466,46 @@ function stopEnvSound() {
   if (envSoundSource) { try { envSoundSource.stop(); } catch(e) {} envSoundSource = null; }
 }
 
+// ==================== 猫咪成长系统 ====================
+const GROWTH_STAGES = [
+  { id: 'kitten',   name: '幼猫',   emoji: '🐱', minAge: 0,     scale: 0.7, headRatio: 1.2, bodyRatio: 0.8, eyeSize: 1.3 },
+  { id: 'young',    name: '小猫',   emoji: '🐈', minAge: 300,   scale: 0.85, headRatio: 1.1, bodyRatio: 0.9, eyeSize: 1.15 },
+  { id: 'teen',     name: '少年',   emoji: '🐈', minAge: 1800,  scale: 0.95, headRatio: 1.0, bodyRatio: 1.0, eyeSize: 1.0 },
+  { id: 'adult',    name: '成年',   emoji: '🐈‍⬛', minAge: 3600,  scale: 1.0, headRatio: 1.0, bodyRatio: 1.1, eyeSize: 1.0 },
+  { id: 'mature',   name: '成熟',   emoji: '🐈‍⬛', minAge: 7200,  scale: 1.05, headRatio: 0.95, bodyRatio: 1.15, eyeSize: 0.9 },
+];
+
+function getGrowthStage() {
+  const age = getCatAge();
+  let stage = GROWTH_STAGES[0];
+  for (const s of GROWTH_STAGES) {
+    if (age >= s.minAge) stage = s;
+  }
+  return stage;
+}
+
+function getCatAge() {
+  if (!state.birthTime) {
+    state.birthTime = Date.now();
+    saveState();
+  }
+  return Math.floor((Date.now() - state.birthTime) / 1000);
+}
+
+function getAgeDisplay() {
+  const age = getCatAge();
+  if (age < 60) return '刚出生';
+  if (age < 3600) return Math.floor(age / 60) + ' 分钟';
+  if (age < 86400) return Math.floor(age / 3600) + ' 小时';
+  return Math.floor(age / 86400) + ' 天';
+}
+
+// 初始化成长阶段
+if (!state.birthTime) {
+  state.birthTime = Date.now();
+  saveState();
+}
+
 // ==================== 本地存储 ====================
 function loadState() {
   try {
@@ -1121,11 +1161,12 @@ function drawSleepingGirl(bx, by, scale) {
 // ==================== 猫咪绘制 ====================
 function drawCat(overrideX, overrideScale, liftY) {
   const ox = overrideX !== undefined ? overrideX : CX;
-  const sc = overrideScale !== undefined ? overrideScale : 1;
+  const growthStage = getGrowthStage();
+  const growthScale = overrideScale !== undefined ? overrideScale * growthStage.scale : growthStage.scale;
   const ly = liftY || 0;
   ctx.save();
   ctx.translate(ox, ly);
-  ctx.scale(sc, sc);
+  ctx.scale(growthScale, growthScale);
   ctx.translate(-CX, 0);
 
   ctx.fillStyle = 'rgba(0,0,0,0.15)';
@@ -1145,11 +1186,13 @@ function drawCat(overrideX, overrideScale, liftY) {
 }
 
 function drawBody(offsetY = 0) {
+  const growthStage = getGrowthStage();
+  const bodyScale = growthStage.bodyRatio;
   const breath = Math.sin(anim.breathPhase) * anim.breathAmp;
   const by = BODY_Y + breath + offsetY;
 
   ctx.fillStyle = 'rgba(0,0,0,0.1)';
-  ctx.beginPath(); ctx.ellipse(CX + 2, by + 4, 48, 24, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(CX + 2, by + 4, 48 * bodyScale, 24 * bodyScale, 0, 0, Math.PI * 2); ctx.fill();
 
   const bodyGrad = ctx.createRadialGradient(CX - 5, by - 15, 8, CX, by, 55);
   bodyGrad.addColorStop(0, '#ffcc80');
@@ -1157,7 +1200,7 @@ function drawBody(offsetY = 0) {
   bodyGrad.addColorStop(0.6, '#ff9800');
   bodyGrad.addColorStop(1, '#d4750e');
   ctx.fillStyle = bodyGrad;
-  ctx.beginPath(); ctx.ellipse(CX, by, 48, 26, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(CX, by, 48 * bodyScale, 26 * bodyScale, 0, 0, Math.PI * 2); ctx.fill();
 
   ctx.fillStyle = 'rgba(255,255,255,0.15)';
   ctx.beginPath(); ctx.ellipse(CX - 8, by - 15, 28, 9, -0.1, 0, Math.PI * 2); ctx.fill();
@@ -1294,11 +1337,13 @@ function drawEars(offsetY = 0) {
 }
 
 function drawHead(offsetY = 0) {
+  const growthStage = getGrowthStage();
+  const headScale = growthStage.headRatio;
   const wobble = currentAction === 'playing' ? Math.sin(anim.frame * 0.1) * 3 : 0;
   const hx = CX + wobble, hy = HEAD_Y + offsetY;
 
   ctx.fillStyle = 'rgba(0,0,0,0.1)';
-  ctx.beginPath(); ctx.ellipse(hx + 3, hy + 36, 44, 6, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(hx + 3, hy + 36, 44 * headScale, 6 * headScale, 0, 0, Math.PI * 2); ctx.fill();
 
   const headGrad = ctx.createRadialGradient(hx - 10, hy - 12, 8, hx, hy, 64);
   headGrad.addColorStop(0, '#ffe0b2');
@@ -1306,7 +1351,7 @@ function drawHead(offsetY = 0) {
   headGrad.addColorStop(0.6, '#ffb74d');
   headGrad.addColorStop(1, '#d4750e');
   ctx.fillStyle = headGrad;
-  ctx.beginPath(); ctx.ellipse(hx, hy, 63, 55, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(hx, hy, 63 * headScale, 55 * headScale, 0, 0, Math.PI * 2); ctx.fill();
 
   ctx.fillStyle = 'rgba(255,255,255,0.2)';
   ctx.beginPath(); ctx.ellipse(hx - 14, hy - 21, 33, 11, -0.15, 0, Math.PI * 2); ctx.fill();
@@ -1320,6 +1365,8 @@ function drawHead(offsetY = 0) {
 
 function drawEyes(offsetY = 0) {
   const expr = anim.expression;
+  const growthStage = getGrowthStage();
+  const eyeScale = growthStage.eyeSize;
   const lx = CX - 23, ly = HEAD_Y - 3 + offsetY, rx = CX + 23, ry = ly;
 
   if (anim.isBlinking) {
@@ -1374,12 +1421,12 @@ function drawEyes(offsetY = 0) {
       ctx.beginPath(); ctx.arc(rx - 3, ry + 2, 2, 0, Math.PI * 2); ctx.fill();
       break;
     default:
-      ctx.beginPath(); ctx.arc(lx, ly, 9, 0, Math.PI * 2); ctx.stroke();
-      ctx.beginPath(); ctx.arc(rx, ry, 9, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(lx, ly, 9 * eyeScale, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(rx, ry, 9 * eyeScale, 0, Math.PI * 2); ctx.stroke();
       ctx.fillStyle = '#333';
-      ctx.beginPath(); ctx.arc(lx, ly, 5, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.arc(rx, ry, 5, 0, Math.PI * 2); ctx.fill();
-      drawEyeHighlight(lx + 3, ly - 3, 2.5); drawEyeHighlight(rx + 3, ry - 3, 2.5);
+      ctx.beginPath(); ctx.arc(lx, ly, 5 * eyeScale, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(rx, ry, 5 * eyeScale, 0, Math.PI * 2); ctx.fill();
+      drawEyeHighlight(lx + 3, ly - 3, 2.5 * eyeScale); drawEyeHighlight(rx + 3, ry - 3, 2.5 * eyeScale);
       ctx.fillStyle = 'rgba(255,255,255,0.4)';
       ctx.beginPath(); ctx.arc(lx - 3, ly + 3, 1.5, 0, Math.PI * 2); ctx.fill();
       ctx.beginPath(); ctx.arc(rx - 3, ry + 3, 1.5, 0, Math.PI * 2); ctx.fill();
@@ -1849,7 +1896,7 @@ function updateUI() {
   document.getElementById('valHunger').textContent = s;
   document.getElementById('valHappy').textContent = h;
   document.getElementById('valEnergy').textContent = e;
-  document.getElementById('catName').textContent = state.name + ' 🐱';
+  document.getElementById('catName').textContent = state.name + ' 🐱 ' + getGrowthStage().emoji + ' (' + getAgeDisplay() + ')';
 
   const btnFeed = document.getElementById('btnFeed');
   const btnPlay = document.getElementById('btnPlay');
@@ -2101,6 +2148,13 @@ function tickState() {
   }
   else { const recovery = catPosition === 'inside' ? 1.5 : 1; state.energy = Math.min(100, state.energy + recovery); state.hunger = Math.max(0, state.hunger - 0.2); }
   updateUI(); saveState(); checkAutoVoice();
+  // 成长阶段检查
+  const newStage = getGrowthStage();
+  if (!state.lastGrowthStage || state.lastGrowthStage !== newStage.id) {
+    state.lastGrowthStage = newStage.id;
+    setSpeech(state.name + ' 长大了！现在是' + newStage.emoji + ' ' + newStage.name + '啦！');
+    voice.speak(state.name + '长大了，现在是' + newStage.name + '啦！');
+  }
   // 天气变化
   if (catPosition === 'outside') updateWeather();
 }
