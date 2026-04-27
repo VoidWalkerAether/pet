@@ -70,6 +70,7 @@
     <button class="btn" id="btnHug">🤗 抱抱</button>
     <button class="btn" id="btnHouse">🏠 回房子</button>
     <button class="btn" id="btnAchieve" style="font-size:12px;padding:8px 10px;">🏆 成就</button>
+    <button class="btn" id="btnMiniGame" style="font-size:12px;padding:8px 10px;">🎮 抓老鼠</button>
   </div>
   <div id="foodPanel" style="display:none;margin:8px 0;">
     <div style="color:#f5c542;font-size:12px;margin-bottom:6px;">选择食物：</div>
@@ -84,6 +85,7 @@
     <div class="status-item status-hunger"><span>🐟 饥饿</span><div class="status-bar"><div class="status-fill" id="barHunger" style="width:80%"></div></div><span id="valHunger">80</span></div>
     <div class="status-item status-happy"><span>💖 开心</span><div class="status-bar"><div class="status-fill" id="barHappy" style="width:60%"></div></div><span id="valHappy">60</span></div>
     <div class="status-item status-energy"><span>⚡ 精力</span><div class="status-bar"><div class="status-fill" id="barEnergy" style="width:75%"></div></div><span id="valEnergy">75</span></div>
+    <div class="status-item" style="color:#f5c542;font-size:13px;"><span>💰 金币</span><span id="valCoins" style="margin-left:auto;">0</span></div>
   </div>
 </div>
 
@@ -159,6 +161,7 @@ function initStats() {
   if (!state.stats) {
     state.stats = { totalFeed: 0, totalPlay: 0, totalChase: 0, totalHug: 0, totalPet: 0, unlockedAchievements: [], fedFoods: [], totalSessions: (state.stats?.totalSessions || 0) + 1 };
   }
+  if (!state.coins) state.coins = 0;
 }
 initStats();
 
@@ -504,6 +507,125 @@ function getAgeDisplay() {
 if (!state.birthTime) {
   state.birthTime = Date.now();
   saveState();
+}
+
+// ==================== 小游戏系统 ====================
+let miniGame = {
+  active: false,
+  type: 'catch_mouse',
+  mouse: { x: 0, y: 0, visible: false, timer: 0, moveInterval: 2 },
+  score: 0,
+  timeLeft: 30,
+  started: false,
+};
+
+function startMiniGame() {
+  if (catPosition === 'inside') { setSpeech('在房子里不能玩游戏~'); return; }
+  if (isSleeping) { setSpeech(state.name + '在睡觉呢~'); return; }
+  if (state.energy < 20) { setSpeech(state.name + '太累了，不想玩游戏~'); return; }
+
+  miniGame = {
+    active: true, type: 'catch_mouse', score: 0, timeLeft: 30, started: true,
+    mouse: { x: 100 + Math.random() * 400, y: 200 + Math.random() * 180, visible: true, timer: 0, moveInterval: 1.5 },
+  };
+  speakGirl('快来抓老鼠呀！');
+  playHappy();
+  updateUI();
+}
+
+function stopMiniGame() {
+  miniGame.active = false;
+  miniGame.started = false;
+  if (miniGame.score > 0) {
+    const coins = miniGame.score * 5;
+    state.coins = (state.coins || 0) + coins;
+    state.happiness = Math.min(100, state.happiness + miniGame.score * 3);
+    state.energy = Math.max(0, state.energy - miniGame.score * 5);
+    setSpeech('抓到了' + miniGame.score + '只老鼠！获得' + coins + '金币！');
+    voice.speak('抓到' + miniGame.score + '只老鼠，获得' + coins + '金币');
+    playHappy();
+  } else {
+    setSpeech('一只都没抓到~再来一次吧！');
+  }
+  updateUI(); saveState();
+  setTimeout(() => checkAchievements(), 500);
+}
+
+function updateMiniGame(dt) {
+  if (!miniGame.active) return;
+  miniGame.timeLeft -= dt;
+  if (miniGame.timeLeft <= 0) { stopMiniGame(); return; }
+
+  miniGame.mouse.timer += dt;
+  if (miniGame.mouse.timer >= miniGame.mouse.moveInterval) {
+    miniGame.mouse.timer = 0;
+    miniGame.mouse.x = 80 + Math.random() * 440;
+    miniGame.mouse.y = 180 + Math.random() * 220;
+  }
+}
+
+function tryCatchMouse(e) {
+  if (!miniGame.active) return false;
+  const rect = canvas.getBoundingClientRect();
+  const scaleX = W / rect.width;
+  const scaleY = H / rect.height;
+  const clickX = (e.clientX - rect.left) * scaleX;
+  const clickY = (e.clientY - rect.top) * scaleY;
+
+  const dx = clickX - miniGame.mouse.x;
+  const dy = clickY - miniGame.mouse.y;
+  if (Math.abs(dx) < 25 && Math.abs(dy) < 25) {
+    miniGame.score++;
+    miniGame.mouse.x = 80 + Math.random() * 440;
+    miniGame.mouse.y = 180 + Math.random() * 220;
+    miniGame.mouse.moveInterval = Math.max(0.5, miniGame.mouse.moveInterval - 0.1);
+    playMeow();
+    return true;
+  }
+  return false;
+}
+
+function drawMouse() {
+  if (!miniGame.active) return;
+  const mx = miniGame.mouse.x, my = miniGame.mouse.y;
+
+  // Mouse body
+  ctx.fillStyle = '#888';
+  ctx.beginPath(); ctx.ellipse(mx, my, 12, 8, 0, 0, Math.PI * 2); ctx.fill();
+  // Ears
+  ctx.fillStyle = '#aaa';
+  ctx.beginPath(); ctx.arc(mx - 8, my - 8, 5, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(mx + 8, my - 8, 5, 0, Math.PI * 2); ctx.fill();
+  // Eyes
+  ctx.fillStyle = '#333';
+  ctx.beginPath(); ctx.arc(mx - 4, my - 2, 2, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(mx + 4, my - 2, 2, 0, Math.PI * 2); ctx.fill();
+  // Tail
+  ctx.strokeStyle = '#888'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(mx + 12, my);
+  ctx.quadraticCurveTo(mx + 25, my - 10, mx + 20, my - 18);
+  ctx.stroke();
+  // Nose
+  ctx.fillStyle = '#ff8fab';
+  ctx.beginPath(); ctx.arc(mx, my + 3, 2, 0, Math.PI * 2); ctx.fill();
+}
+
+function drawMiniGameUI() {
+  if (!miniGame.active) return;
+  // Timer bar
+  const barWidth = 200, barHeight = 8;
+  const bx = (W - barWidth) / 2, by = 15;
+  ctx.fillStyle = 'rgba(0,0,0,0.5)';
+  roundRect(bx - 2, by - 2, barWidth + 4, barHeight + 4, 4);
+  ctx.fillStyle = miniGame.timeLeft > 10 ? '#4ecdc4' : '#ff6b6b';
+  ctx.fillRect(bx, by, barWidth * (miniGame.timeLeft / 30), barHeight);
+
+  // Score and time text
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 14px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('🐭 已抓: ' + miniGame.score + '只 | 剩余: ' + Math.ceil(miniGame.timeLeft) + '秒', W / 2, by + 22);
+  ctx.textAlign = 'start';
 }
 
 // ==================== 本地存储 ====================
@@ -1746,6 +1868,7 @@ function render(ts) {
   if (currentAction === 'playing') anim.playBounce += dt * 3;
   if (isSleeping) { anim.zzzPhase += dt * 2; anim.droolY += dt * 0.5; }
   updateTail(dt);
+  updateMiniGame(dt);
 
   // 走路动画
   if (walkAnim.active) {
@@ -1868,6 +1991,8 @@ function render(ts) {
       }
       if (currentAction === 'eating' && catPosition === 'outside') drawFish();
       if (currentAction === 'playing' && catPosition === 'outside') drawYarnBall();
+      drawMouse();
+      drawMiniGameUI();
       if (isSleeping) drawDrool(catPosition === 'inside');
       if (isSleeping && !wakeAnim.active) {
         ctx.fillStyle = '#ffe66d';
@@ -1896,6 +2021,7 @@ function updateUI() {
   document.getElementById('valHunger').textContent = s;
   document.getElementById('valHappy').textContent = h;
   document.getElementById('valEnergy').textContent = e;
+  document.getElementById('valCoins').textContent = state.coins || 0;
   document.getElementById('catName').textContent = state.name + ' 🐱 ' + getGrowthStage().emoji + ' (' + getAgeDisplay() + ')';
 
   const btnFeed = document.getElementById('btnFeed');
@@ -1907,6 +2033,7 @@ function updateUI() {
   if (catPosition === 'inside') {
     btnFeed.disabled = true; btnPlay.disabled = true;
     btnChase.disabled = true; btnHug.disabled = true;
+    document.getElementById('btnMiniGame').disabled = true;
     const btnConfirmFeed = document.getElementById('btnConfirmFeed');
     if (btnConfirmFeed) btnConfirmFeed.style.display = 'none';
     document.getElementById('foodPanel').style.display = 'none';
@@ -1918,7 +2045,9 @@ function updateUI() {
   } else {
     btnFeed.disabled = false; btnPlay.disabled = false;
     btnChase.disabled = false; btnHug.disabled = false;
+    document.getElementById('btnMiniGame').disabled = false;
     btnHouse.textContent = isSleeping ? '☀️ 叫醒' : '🏠 回房子';
+    document.getElementById('btnMiniGame').disabled = isSleeping;
     document.getElementById('locBadge').textContent = '🌙 在外面 ' + WEATHER_TYPES[currentWeather].emoji + ' ' + WEATHER_TYPES[currentWeather].name;
   }
   // Confirm button visibility
@@ -1952,6 +2081,9 @@ function feedCat() {
 }
 
 function petCat(e) {
+  // 小游戏中优先处理
+  if (tryCatchMouse(e)) return;
+
   if (isSleeping) {
     if (catPosition === 'inside') { setSpeech('呼噜呼噜...床好舒服...'); voice.action('petting_inside'); }
     else { setSpeech(state.name + '在睡觉，轻轻摸~'); }
@@ -2181,6 +2313,7 @@ document.getElementById('btnChase').addEventListener('click', () => { audioEnabl
 document.getElementById('btnHug').addEventListener('click', () => { audioEnabled = true; hugCat(); });
 document.getElementById('btnHouse').addEventListener('click', () => { audioEnabled = true; toggleHouse(); });
 document.getElementById('btnAchieve').addEventListener('click', () => { audioEnabled = true; toggleAchievementPanel(); });
+document.getElementById('btnMiniGame').addEventListener('click', () => { audioEnabled = true; if (miniGame.active) { stopMiniGame(); } else { startMiniGame(); } });
 document.getElementById('catName').addEventListener('click', () => { audioEnabled = true; renameCat(); });
 document.getElementById('nameInput').addEventListener('keydown', e => { if (e.key === 'Enter') confirmRename(); });
 canvas.addEventListener('click', (e) => { audioEnabled = true; petCat(e); });
