@@ -51,6 +51,9 @@
   .food-btn:hover { background: #3d3d54; }
   .food-btn.selected { background: #f5c542; color: #2d2d44; font-weight: bold; }
   .food-info { color: #aaa; font-size: 11px; margin-top: 4px; }
+  .shop-btn { background: #f5c542; color: #2d2d44; border: none; padding: 4px 8px; border-radius: 4px; cursor: pointer; font-weight: bold; margin-top: 4px; }
+  .shop-btn:hover { background: #ffe066; }
+  .shop-btn:disabled { background: #555; color: #888; cursor: not-allowed; }
 </style>
 </head>
 <body>
@@ -71,6 +74,7 @@
     <button class="btn" id="btnHouse">🏠 回房子</button>
     <button class="btn" id="btnAchieve" style="font-size:12px;padding:8px 10px;">🏆 成就</button>
     <button class="btn" id="btnMiniGame" style="font-size:12px;padding:8px 10px;">🎮 抓老鼠</button>
+    <button class="btn" id="btnShop" style="font-size:12px;padding:8px 10px;">🏪 商店</button>
   </div>
   <div id="foodPanel" style="display:none;margin:8px 0;">
     <div style="color:#f5c542;font-size:12px;margin-bottom:6px;">选择食物：</div>
@@ -80,6 +84,14 @@
   <div id="achievePanel" style="display:none;margin:8px 0;max-height:300px;overflow-y:auto;">
     <div style="color:#f5c542;font-size:12px;margin-bottom:6px;">🏆 成就 <span id="achieveCount"></span></div>
     <div id="achieveGrid" style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;"></div>
+  </div>
+  <div id="shopPanel" style="display:none;margin:8px 0;max-height:300px;overflow-y:auto;">
+    <div style="color:#f5c542;font-size:12px;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;">
+      <span>🏪 宠物商店</span>
+      <span id="shopCoins"></span>
+      <button onclick="closeShop()" style="background:none;border:none;color:#f5c542;cursor:pointer;font-size:14px;">✖ 关闭</button>
+    </div>
+    <div id="shopGrid" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;"></div>
   </div>
   <div class="status">
     <div class="status-item status-hunger"><span>🐟 饥饿</span><div class="status-bar"><div class="status-fill" id="barHunger" style="width:80%"></div></div><span id="valHunger">80</span></div>
@@ -1993,6 +2005,96 @@ function render(ts) {
       if (currentAction === 'playing' && catPosition === 'outside') drawYarnBall();
       drawMouse();
       drawMiniGameUI();
+
+// ==================== 宠物商店 ====================
+const SHOP_ITEMS = [
+  { id: 's_fish',     name: '小鱼礼包',   emoji: '🐟', price: 10, type: 'food', desc: '解锁小鱼', foodId: 'fish' },
+  { id: 's_catfood',  name: '猫粮礼包',   emoji: '🥣', price: 8,  type: 'food', desc: '解锁猫粮', foodId: 'cat_food' },
+  { id: 's_snack',    name: '零食礼包',   emoji: '🍪', price: 12, type: 'food', desc: '解锁零食', foodId: 'snack' },
+  { id: 's_can',      name: '罐头礼包',   emoji: '🥫', price: 20, type: 'food', desc: '解锁罐头', foodId: 'can' },
+  { id: 's_dried',    name: '小鱼干礼包', emoji: '🐠', price: 15, type: 'food', desc: '解锁小鱼干', foodId: 'dried_fish' },
+  { id: 's_milk',     name: '牛奶礼包',   emoji: '🥛', price: 10, type: 'food', desc: '解锁牛奶', foodId: 'milk' },
+  { id: 's_collar',   name: '项圈',       emoji: '🎀', price: 50, type: 'accessory', desc: '给猫咪戴项圈' },
+  { id: 's_hat',      name: '小帽子',     emoji: '🎩', price: 80, type: 'accessory', desc: '给猫咪戴帽子' },
+];
+
+let shopOpen = false;
+function initUnlocks() {
+  if (!state.unlocked) state.unlocked = { foods: ['fish'], accessories: [] };
+}
+initUnlocks();
+
+function openShop() {
+  shopOpen = true;
+  renderShop();
+}
+
+function closeShop() {
+  shopOpen = false;
+  document.getElementById('shopPanel').style.display = 'none';
+}
+
+function buyItem(item) {
+  if (state.coins < item.price) {
+    setSpeech('金币不够啊~需要' + item.price + '金币');
+    voice.speak('金币不够');
+    playSad();
+    return;
+  }
+  if (item.type === 'food') {
+    if (state.unlocked.foods.includes(item.foodId)) {
+      setSpeech(item.name + '已经拥有啦！');
+      return;
+    }
+    state.unlocked.foods.push(item.foodId);
+  } else if (item.type === 'accessory') {
+    if (state.unlocked.accessories.includes(item.id)) {
+      setSpeech(item.name + '已经拥有啦！');
+      return;
+    }
+    state.unlocked.accessories.push(item.id);
+  }
+  state.coins -= item.price;
+  setSpeech('购买了' + item.emoji + ' ' + item.name + '！');
+  voice.speak('购买了' + item.name);
+  playHappy();
+  updateUI(); saveState();
+  renderShop();
+}
+
+function renderShop() {
+  const panel = document.getElementById('shopPanel');
+  panel.style.display = 'block';
+  const grid = document.getElementById('shopGrid');
+  grid.innerHTML = '';
+  for (const item of SHOP_ITEMS) {
+    const owned = item.type === 'food'
+      ? state.unlocked.foods.includes(item.foodId)
+      : state.unlocked.accessories.includes(item.id);
+    const canBuy = state.coins >= item.price && !owned;
+    const div = document.createElement('div');
+    div.style.cssText = `background:${owned ? '#1a3a1a' : '#2d2d44'};border:1px solid ${owned ? '#4ecdc4' : '#f5c542'};border-radius:8px;padding:10px;text-align:center;`;
+    div.innerHTML = `
+      <div style="font-size:22px;">${item.emoji}</div>
+      <div style="color:#f5c542;font-size:12px;font-weight:bold;">${item.name}</div>
+      <div style="color:#aaa;font-size:10px;">${item.desc}</div>
+      <div style="color:${canBuy ? '#4ecdc4' : '#888'};font-size:11px;margin:4px 0;">💰 ${item.price}</div>
+      <button class="shop-btn" data-id="${item.id}" ${!canBuy ? 'disabled' : ''} style="font-size:11px;padding:4px 8px;">
+        ${owned ? '已拥有' : '购买'}
+      </button>
+    `;
+    grid.appendChild(div);
+  }
+  document.getElementById('shopCoins').textContent = '💰 ' + (state.coins || 0) + ' 金币';
+}
+
+function handleShopClick(e) {
+  const btn = e.target.closest('.shop-btn');
+  if (!btn || btn.disabled) return;
+  const itemId = btn.dataset.id;
+  const item = SHOP_ITEMS.find(i => i.id === itemId);
+  if (item) buyItem(item);
+}
       if (isSleeping) drawDrool(catPosition === 'inside');
       if (isSleeping && !wakeAnim.active) {
         ctx.fillStyle = '#ffe66d';
@@ -2034,10 +2136,12 @@ function updateUI() {
     btnFeed.disabled = true; btnPlay.disabled = true;
     btnChase.disabled = true; btnHug.disabled = true;
     document.getElementById('btnMiniGame').disabled = true;
+    document.getElementById('btnShop').disabled = true;
     const btnConfirmFeed = document.getElementById('btnConfirmFeed');
     if (btnConfirmFeed) btnConfirmFeed.style.display = 'none';
     document.getElementById('foodPanel').style.display = 'none';
     document.getElementById('achievePanel').style.display = 'none';
+    document.getElementById('shopPanel').style.display = 'none'; shopOpen = false;
     if (isSleeping) { btnHouse.textContent = '☀️ 叫醒'; }
     else if (wakeAnim.active) { btnHouse.textContent = '⏳ 起床中...'; btnHouse.disabled = true; }
     else { btnHouse.textContent = '🌳 出去玩'; btnHouse.disabled = false; }
@@ -2045,9 +2149,9 @@ function updateUI() {
   } else {
     btnFeed.disabled = false; btnPlay.disabled = false;
     btnChase.disabled = false; btnHug.disabled = false;
-    document.getElementById('btnMiniGame').disabled = false;
-    btnHouse.textContent = isSleeping ? '☀️ 叫醒' : '🏠 回房子';
     document.getElementById('btnMiniGame').disabled = isSleeping;
+    document.getElementById('btnShop').disabled = false;
+    btnHouse.textContent = isSleeping ? '☀️ 叫醒' : '🏠 回房子';
     document.getElementById('locBadge').textContent = '🌙 在外面 ' + WEATHER_TYPES[currentWeather].emoji + ' ' + WEATHER_TYPES[currentWeather].name;
   }
   // Confirm button visibility
@@ -2201,6 +2305,7 @@ function renderFoodPanel() {
   const grid = document.getElementById('foodGrid');
   grid.innerHTML = '';
   for (const [id, food] of Object.entries(FOODS)) {
+    if (!state.unlocked.foods.includes(id)) continue;
     const btn = document.createElement('button');
     btn.className = 'food-btn' + (id === selectedFood ? ' selected' : '');
     btn.textContent = food.emoji + ' ' + food.name;
@@ -2216,6 +2321,10 @@ function renderFoodPanel() {
 
 function updateFoodInfo() {
   const food = FOODS[selectedFood];
+  if (!state.unlocked.foods.includes(selectedFood)) {
+    document.getElementById('foodInfo').textContent = '🔒 此食物未解锁，去🏪商店购买吧！';
+    return;
+  }
   const parts = [];
   if (food.hunger > 0) parts.push('饥饿+' + food.hunger);
   if (food.happiness > 0) parts.push('开心+' + food.happiness);
@@ -2314,6 +2423,8 @@ document.getElementById('btnHug').addEventListener('click', () => { audioEnabled
 document.getElementById('btnHouse').addEventListener('click', () => { audioEnabled = true; toggleHouse(); });
 document.getElementById('btnAchieve').addEventListener('click', () => { audioEnabled = true; toggleAchievementPanel(); });
 document.getElementById('btnMiniGame').addEventListener('click', () => { audioEnabled = true; if (miniGame.active) { stopMiniGame(); } else { startMiniGame(); } });
+document.getElementById('btnShop').addEventListener('click', () => { audioEnabled = true; openShop(); });
+document.getElementById('shopGrid').addEventListener('click', handleShopClick);
 document.getElementById('catName').addEventListener('click', () => { audioEnabled = true; renameCat(); });
 document.getElementById('nameInput').addEventListener('keydown', e => { if (e.key === 'Enter') confirmRename(); });
 canvas.addEventListener('click', (e) => { audioEnabled = true; petCat(e); });
