@@ -76,6 +76,7 @@
     <button class="btn" id="btnMiniGame" style="font-size:12px;padding:8px 10px;">🎮 抓老鼠</button>
     <button class="btn" id="btnShop" style="font-size:12px;padding:8px 10px;">🏪 商店</button>
     <button class="btn" id="btnGarden" style="font-size:12px;padding:8px 10px;">🌱 种花</button>
+    <button class="btn" id="btnPhoto" style="font-size:12px;padding:8px 10px;">📷 拍照</button>
   </div>
   <div id="foodPanel" style="display:none;margin:8px 0;">
     <div style="color:#f5c542;font-size:12px;margin-bottom:6px;">选择食物：</div>
@@ -2332,6 +2333,21 @@ function renderGardenPanel() {
 function closeGarden() {
   document.getElementById('gardenPanel').style.display = 'none';
 }
+
+// ==================== 照片/截图功能 ====================
+function takeScreenshot() {
+  try {
+    const link = document.createElement('a');
+    link.download = state.name + '_' + new Date().toLocaleDateString() + '.png';
+    link.href = canvas.toDataURL('image/png');
+    link.click();
+    setSpeech('照片已保存！' + state.name + '真可爱~');
+    voice.speak('照片已保存');
+    playHappy();
+  } catch(e) {
+    setSpeech('保存失败...');
+  }
+}
       if (isSleeping) drawDrool(catPosition === 'inside');
       if (isSleeping && !wakeAnim.active) {
         ctx.fillStyle = '#ffe66d';
@@ -2667,6 +2683,7 @@ document.getElementById('btnAchieve').addEventListener('click', () => { audioEna
 document.getElementById('btnMiniGame').addEventListener('click', () => { audioEnabled = true; if (miniGame.active) { stopMiniGame(); } else { startMiniGame(); } });
 document.getElementById('btnShop').addEventListener('click', () => { audioEnabled = true; openShop(); });
 document.getElementById('btnGarden').addEventListener('click', () => { audioEnabled = true; openGarden(); });
+document.getElementById('btnPhoto').addEventListener('click', () => { audioEnabled = true; takeScreenshot(); });
 document.getElementById('shopGrid').addEventListener('click', handleShopClick);
 document.getElementById('catName').addEventListener('click', () => { audioEnabled = true; renameCat(); });
 document.getElementById('nameInput').addEventListener('keydown', e => { if (e.key === 'Enter') confirmRename(); });
