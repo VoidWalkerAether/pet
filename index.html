@@ -127,9 +127,11 @@ const CX = 300, HEAD_Y = 330, BODY_Y = 390;
 const GROUND_Y = 410;
 const GIRL_GY = 425;
 const GIRL_SCALE = 1.8;
+const W = 600, H = 480; // canvas dimensions
 
 const DEFAULT_STATE = { name: '小橘', hunger: 80, happiness: 60, energy: 75, catPosition: 'outside', lastUpdate: Date.now() };
 let state = loadState();
+if (!state.unlocked) state.unlocked = { foods: ['fish'], accessories: [] };
 let currentAction = 'idle';
 let actionTimeout = null;
 let catPosition = state.catPosition || 'outside';
@@ -919,7 +921,6 @@ function checkAutoVoice() {
 // ==================== Canvas 渲染 ====================
 const canvas = document.getElementById('catCanvas');
 const ctx = canvas.getContext('2d');
-const W = 600, H = 480;
 
 // 辅助：圆角矩形
 function roundRect(x, y, w, h, r) {
@@ -2226,6 +2227,26 @@ function render(ts) {
       drawMouse();
       drawMiniGameUI();
       drawMoodBubble();
+    } // close else (outdoor state)
+  } // close if (showCat)
+
+    // 睡觉效果（室内室外通用）
+    if (isSleeping) drawDrool(catPosition === 'inside');
+    if (isSleeping && !wakeAnim.active) {
+      ctx.fillStyle = '#ffe66d';
+      const zo = Math.sin(anim.zzzPhase) * 8;
+      const zAlpha = 0.5 + Math.sin(anim.zzzPhase * 1.5) * 0.3;
+      ctx.globalAlpha = zAlpha;
+      const zBaseX = catPosition === 'inside' ? 195 : 420;
+      const zBaseY = catPosition === 'inside' ? H - 160 : 100;
+      ctx.font = 'bold 18px sans-serif'; ctx.fillText('Z', zBaseX + zo, zBaseY);
+      ctx.font = 'bold 24px sans-serif'; ctx.fillText('z', zBaseX + 30 + zo * 0.7, zBaseY - 28);
+      ctx.font = 'bold 32px sans-serif'; ctx.fillText('z', zBaseX + 60 + zo * 0.4, zBaseY - 56);
+      ctx.globalAlpha = 1;
+    }
+
+  requestAnimationFrame(render);
+}
 
 // ==================== 宠物商店 ====================
 const SHOP_ITEMS = [
@@ -2542,24 +2563,6 @@ function triggerImport() {
     if (e.target.files.length > 0) importData(e.target.files[0]);
   });
   input.click();
-}
-      if (isSleeping) drawDrool(catPosition === 'inside');
-      if (isSleeping && !wakeAnim.active) {
-        ctx.fillStyle = '#ffe66d';
-        const zo = Math.sin(anim.zzzPhase) * 8;
-        const zAlpha = 0.5 + Math.sin(anim.zzzPhase * 1.5) * 0.3;
-        ctx.globalAlpha = zAlpha;
-        const zBaseX = catPosition === 'inside' ? 195 : 420;
-        const zBaseY = catPosition === 'inside' ? H - 160 : 100;
-        ctx.font = 'bold 18px sans-serif'; ctx.fillText('Z', zBaseX + zo, zBaseY);
-        ctx.font = 'bold 24px sans-serif'; ctx.fillText('z', zBaseX + 30 + zo * 0.7, zBaseY - 28);
-        ctx.font = 'bold 32px sans-serif'; ctx.fillText('z', zBaseX + 60 + zo * 0.4, zBaseY - 56);
-        ctx.globalAlpha = 1;
-      }
-    }
-  }
-
-  requestAnimationFrame(render);
 }
 
 // ==================== UI ====================
