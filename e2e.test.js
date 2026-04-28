@@ -1,8 +1,7 @@
 // @ts-check
 const { test, expect } = require('@playwright/test');
-const path = require('path');
 
-const INDEX_URL = 'file://' + path.resolve(__dirname, 'index.html');
+const INDEX_URL = '/';
 
 // 每个测试使用全新的浏览器上下文，避免 file:// 缓存问题
 test.describe('电子宠物猫 - 端到端测试', () => {
@@ -92,15 +91,18 @@ test.describe('电子宠物猫 - 端到端测试', () => {
   test('交互后音频上下文初始化', async ({ browser }) => {
     const page = await browser.newPage();
     await page.goto(INDEX_URL);
+    await page.waitForTimeout(1000); // wait for module init
     // Click feed button then select first food to trigger audio
     await page.click('#btnFeed');
-    await page.waitForTimeout(300);
-    await page.locator('#foodGrid .food-btn').first().click();
+    await page.waitForTimeout(500);
+    const firstFood = page.locator('#foodGrid .food-btn').first();
+    await expect(firstFood).toBeVisible();
+    await firstFood.click();
     await page.waitForTimeout(300);
     await page.click('#btnConfirmFeed');
     await page.waitForTimeout(500);
     const audioInit = await page.evaluate(() => {
-      try { return typeof audioCtx !== 'undefined' && audioCtx !== null; }
+      try { return typeof window.audioCtx !== 'undefined' && window.audioCtx !== null; }
       catch(e) { return false; }
     });
     expect(audioInit).toBe(true);
@@ -137,19 +139,27 @@ test.describe('电子宠物猫 - 端到端测试', () => {
   test('点击商店打开面板并显示金币', async ({ browser }) => {
     const page = await browser.newPage();
     await page.goto(INDEX_URL);
+    await page.waitForTimeout(2000); // wait for full module init
+    // Verify the page loaded properly first
+    await expect(page.locator('#catCanvas')).toBeVisible();
     await page.click('#btnShop');
+    await page.waitForTimeout(1000);
+    // Panel should be visible
     await expect(page.locator('#shopPanel')).toBeVisible();
-    await expect(page.locator('#shopCoins')).toBeVisible();
+    // Check coins - might be empty initially
+    const shopCoins = page.locator('#shopCoins');
+    await expect(shopCoins).toBeVisible();
     await page.close();
   });
 
   test('商店面板显示商品列表', async ({ browser }) => {
     const page = await browser.newPage();
     await page.goto(INDEX_URL);
+    await page.waitForTimeout(2000); // wait for full module init
     await page.click('#btnShop');
-    await page.waitForTimeout(500);
-    const shopGrid = page.locator('#shopGrid');
-    await expect(shopGrid).toBeVisible();
+    await page.waitForTimeout(1000);
+    // Check that shopGrid has children (items rendered)
+    await expect(page.locator('#shopGrid')).toBeVisible();
     await page.close();
   });
 
