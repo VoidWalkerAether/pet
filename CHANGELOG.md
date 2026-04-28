@@ -142,8 +142,29 @@
 
 **共计 15 个功能 + 27 项自动化测试全部完成！**
 
-### 待完成：技术改进
-- [ ] 像素风渲染升级（300×240 内部分辨率，CSS 放大 2x）
-- [ ] 代码模块化（拆分到 src/ 下多个文件）
-- [ ] Vite 构建工具集成
+---
+
+## 技术重构 (2026-04-28)
+
+### 像素风渲染升级
+- Canvas 内部分辨率改为 300×240，CSS 放大 2x (500px 宽)
+- `image-rendering: pixelated` 实现像素风视觉效果
+- 所有绘制改用方块像素 (`fillRect`) 替代 arc/ellipse
+- 有限调色板（16色），复古游戏风格
+
+### 代码架构拆分
+- `src/state.js` — 状态管理、数据定义、localStorage
+- `src/renderer.js` — 像素风渲染引擎
+- `src/audio.js` — Web Audio API 音效
+- `src/main.js` — 入口、游戏循环、UI、输入
+- `src/features/` — 12 个功能模块
+
+### 构建工具
+- Vite 集成：`npm run dev` / `npm run build` / `npm run preview`
+- 27 项 Playwright E2E 测试全部通过（通过 Vite dev server 运行）
+
+### 技术改进 ✅
+- ✅ 像素风渲染升级（300×240 内部分辨率，CSS 放大 2x）
+- ✅ 代码模块化（拆分为 19 个模块：src/ 下）
+- ✅ Vite 构建工具集成（dev/build/preview scripts）
 - [ ] 响应式布局：适配手机屏幕
